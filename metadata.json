@@ -1,0 +1,6 @@
+{
+  "name": "FleetFuel Ledger",
+  "description": "Vehicle fuel consumption tracker, odometer analytics, slip archive, A4 landscape reports, and Excel export powered by Turso Database.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
