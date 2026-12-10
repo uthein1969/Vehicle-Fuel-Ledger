@@ -106,6 +106,8 @@ export function validateFuelEntryPayload(
   const endOdo = Number(body.end_odo);
   const literAmountMmk = Number(body.liter_amount_mmk);
   const totalAmountMmk = Number(body.total_amount_mmk);
+  const hasExplicitLiters = body.total_liters !== undefined && body.total_liters !== null && body.total_liters !== '';
+  const explicitLiters = hasExplicitLiters ? Number(body.total_liters) : NaN;
 
   if (!vehicleNo || vehicleNo.length > 40) {
     return { ok: false, error: 'Vehicle No is required (max 40 characters).' };
@@ -131,6 +133,9 @@ export function validateFuelEntryPayload(
   if (!Number.isFinite(totalAmountMmk) || totalAmountMmk <= 0 || totalAmountMmk > 1_000_000_000) {
     return { ok: false, error: 'Total Amount (MMK) must be greater than 0.' };
   }
+  if (hasExplicitLiters && (!Number.isFinite(explicitLiters) || explicitLiters <= 0 || explicitLiters > 100_000)) {
+    return { ok: false, error: 'Total Liters must be a valid number greater than 0.' };
+  }
   if (!petrolShop || petrolShop.length > 120) {
     return { ok: false, error: 'Petrol Shop is required (max 120 characters).' };
   }
@@ -142,7 +147,9 @@ export function validateFuelEntryPayload(
   }
 
   const totalKm = Number((endOdo - startOdo).toFixed(2));
-  const totalLiters = Number((totalAmountMmk / literAmountMmk).toFixed(3));
+  const totalLiters = hasExplicitLiters
+    ? Number(explicitLiters.toFixed(3))
+    : Number((totalAmountMmk / literAmountMmk).toFixed(3));
 
   return {
     ok: true,

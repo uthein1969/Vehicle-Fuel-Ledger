@@ -35,6 +35,9 @@ export function FuelEntryFormView({
   const [literAmountMmk, setLiterAmountMmk] = useState(
     editingEntry ? String(editingEntry.liter_amount_mmk) : ''
   );
+  const [totalLitersInput, setTotalLitersInput] = useState(
+    editingEntry ? String(Number(editingEntry.total_liters.toFixed(2))) : ''
+  );
   const [totalAmountMmk, setTotalAmountMmk] = useState(
     editingEntry ? String(editingEntry.total_amount_mmk) : ''
   );
@@ -149,7 +152,39 @@ export function FuelEntryFormView({
   const parsedStart = Number(startOdo);
   const parsedEnd = Number(endOdo);
   const parsedRate = Number(literAmountMmk);
+  const parsedLiters = Number(totalLitersInput);
   const parsedTotal = Number(totalAmountMmk);
+
+  const handleLiterRateChange = (val: string) => {
+    setLiterAmountMmk(val);
+    const rate = Number(val);
+    if (!Number.isFinite(rate) || rate <= 0) return;
+    const liters = Number(totalLitersInput);
+    const total = Number(totalAmountMmk);
+    if (totalLitersInput !== '' && Number.isFinite(liters) && liters > 0) {
+      setTotalAmountMmk(String(Math.round(rate * liters)));
+    } else if (totalAmountMmk !== '' && Number.isFinite(total) && total > 0) {
+      setTotalLitersInput(String(Number((total / rate).toFixed(2))));
+    }
+  };
+
+  const handleTotalLitersChange = (val: string) => {
+    setTotalLitersInput(val);
+    const liters = Number(val);
+    const rate = Number(literAmountMmk);
+    if (val !== '' && Number.isFinite(liters) && liters > 0 && Number.isFinite(rate) && rate > 0) {
+      setTotalAmountMmk(String(Math.round(rate * liters)));
+    }
+  };
+
+  const handleTotalAmountChange = (val: string) => {
+    setTotalAmountMmk(val);
+    const total = Number(val);
+    const rate = Number(literAmountMmk);
+    if (val !== '' && Number.isFinite(total) && total > 0 && Number.isFinite(rate) && rate > 0) {
+      setTotalLitersInput(String(Number((total / rate).toFixed(2))));
+    }
+  };
 
   const totalKm =
     startOdo !== '' && endOdo !== '' && Number.isFinite(parsedStart) && Number.isFinite(parsedEnd)
@@ -157,7 +192,9 @@ export function FuelEntryFormView({
       : null;
 
   const calculatedLiters =
-    Number.isFinite(parsedRate) && parsedRate > 0 && Number.isFinite(parsedTotal) && parsedTotal > 0
+    totalLitersInput !== '' && Number.isFinite(parsedLiters) && parsedLiters > 0
+      ? parsedLiters
+      : Number.isFinite(parsedRate) && parsedRate > 0 && Number.isFinite(parsedTotal) && parsedTotal > 0
       ? parsedTotal / parsedRate
       : null;
 
@@ -226,6 +263,10 @@ export function FuelEntryFormView({
       setError('1 Liter Amount (MMK) must be greater than 0.');
       return;
     }
+    if (totalLitersInput !== '' && (!Number.isFinite(parsedLiters) || parsedLiters <= 0)) {
+      setError('Total Liters must be greater than 0.');
+      return;
+    }
     if (!Number.isFinite(parsedTotal) || parsedTotal <= 0) {
       setError('Total Amount (MMK) must be greater than 0.');
       return;
@@ -240,6 +281,10 @@ export function FuelEntryFormView({
         start_odo: parsedStart,
         end_odo: parsedEnd,
         liter_amount_mmk: parsedRate,
+        total_liters:
+          totalLitersInput !== '' && Number.isFinite(parsedLiters) && parsedLiters > 0
+            ? parsedLiters
+            : Number((parsedTotal / parsedRate).toFixed(3)),
         total_amount_mmk: parsedTotal,
         petrol_shop: petrolShop.trim(),
         location: location.trim(),
@@ -444,7 +489,7 @@ export function FuelEntryFormView({
             </div>
           </div>
 
-          <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-3 gap-5">
             {/* 7. 1 Liter Amount MMK */}
             <div>
               <label htmlFor="entry-liter-rate" className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -457,16 +502,34 @@ export function FuelEntryFormView({
                 min="1"
                 required
                 value={literAmountMmk}
-                onChange={(e) => setLiterAmountMmk(e.target.value)}
-                placeholder="3050"
+                onChange={(e) => handleLiterRateChange(e.target.value)}
+                placeholder="3400"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono-num text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
               />
             </div>
 
-            {/* 8. Total Amount MMK */}
+            {/* 8. Total Liters */}
+            <div>
+              <label htmlFor="entry-total-liters" className="block text-sm font-medium text-slate-700 mb-1.5">
+                8. Total Liters (L) <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="entry-total-liters"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={totalLitersInput}
+                onChange={(e) => handleTotalLitersChange(e.target.value)}
+                placeholder="31.00"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono-num text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              />
+            </div>
+
+            {/* 9. Total Amount MMK */}
             <div>
               <label htmlFor="entry-total-amount" className="block text-sm font-medium text-slate-700 mb-1.5">
-                8. Total Amount (MMK) <span className="text-red-600">*</span>
+                9. Total Amount (MMK) <span className="text-red-600">*</span>
               </label>
               <input
                 id="entry-total-amount"
@@ -475,18 +538,18 @@ export function FuelEntryFormView({
                 min="1"
                 required
                 value={totalAmountMmk}
-                onChange={(e) => setTotalAmountMmk(e.target.value)}
-                placeholder="137250"
+                onChange={(e) => handleTotalAmountChange(e.target.value)}
+                placeholder="105400"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono-num text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
               />
             </div>
           </div>
 
           <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-2 gap-5">
-            {/* 9. Petrol Shop */}
+            {/* 10. Petrol Shop */}
             <div>
               <label htmlFor="entry-shop" className="block text-sm font-medium text-slate-700 mb-1.5">
-                9. Petrol Shop <span className="text-red-600">*</span>
+                10. Petrol Shop <span className="text-red-600">*</span>
               </label>
               <input
                 id="entry-shop"
@@ -505,10 +568,10 @@ export function FuelEntryFormView({
               </datalist>
             </div>
 
-            {/* 10. Location */}
+            {/* 11. Location */}
             <div>
               <label htmlFor="entry-location" className="block text-sm font-medium text-slate-700 mb-1.5">
-                10. Location <span className="text-red-600">*</span>
+                11. Location <span className="text-red-600">*</span>
               </label>
               <input
                 id="entry-location"
@@ -522,10 +585,10 @@ export function FuelEntryFormView({
             </div>
           </div>
 
-          {/* 11. Remark */}
+          {/* 12. Remark */}
           <div>
             <label htmlFor="entry-remark" className="block text-sm font-medium text-slate-700 mb-1.5">
-              11. Remark
+              12. Remark
             </label>
             <textarea
               id="entry-remark"
@@ -689,14 +752,14 @@ export function FuelEntryFormView({
               <div className="text-xs text-teal-900">
                 Expected Fuel Liters (Standard) · သတ်မှတ်နှုန်းအရ ဆီလီတာ
               </div>
-              <div className="mt-1 flex items-baseline justify-between gap-3">
-                <span className="text-xl font-bold font-mono-num text-teal-800">
+              <div className="mt-1 flex items-baseline justify-between gap-2 flex-wrap">
+                <span className="text-xl font-bold font-mono-num text-teal-800 whitespace-nowrap">
                   {expectedStandardLiters !== null
                     ? `${formatLiters(expectedStandardLiters)} L`
                     : '—'}
                 </span>
                 {matchedProfile && totalKm !== null && totalKm > 0 && (
-                  <span className="text-[11px] font-mono-num text-teal-700">
+                  <span className="text-[11px] font-mono-num text-teal-700 whitespace-nowrap">
                     {formatKm(totalKm)} km ÷ {formatRate(matchedProfile.standard_km_per_liter)}
                   </span>
                 )}
