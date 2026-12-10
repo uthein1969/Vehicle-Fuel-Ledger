@@ -239,9 +239,9 @@ export function UsersView({ token, currentUser }: UsersViewProps) {
               </select>
               <p className="mt-1.5 text-xs text-slate-500">
                 {role === 'user'
-                  ? 'Can view Dashboard, Vehicle Details, Slip Previews, A4 Landscape Reports, and Excel Export.'
+                  ? 'Can view Dashboard, Vehicle Details, Slip Previews, Summary & Details Reports, and Excel Export.'
                   : role === 'super_user'
-                    ? 'Access to Dashboard, Fuel Data Entry, Vehicle Setup, and Reports (A4 / Excel).'
+                    ? 'Access to Dashboard, Fuel Data Entry, Vehicle Setup, and Reports.'
                     : 'Full access including Fuel Data Entry, Vehicle Setup, User Management, and Activity Logs.'}
               </p>
             </div>

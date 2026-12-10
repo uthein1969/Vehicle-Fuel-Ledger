@@ -18,6 +18,8 @@ export interface ExportFuelEntry {
   created_by_name: string;
 }
 
+export type ReportType = 'all' | 'summary' | 'details';
+
 export interface ExportVehicleSummary {
   vehicle_no: string;
   entry_count: number;
@@ -265,7 +267,9 @@ export async function generateFuelReportWorkbook(params: {
   summaries: ExportVehicleSummary[];
   filters: { vehicleNo?: string; startDate?: string; endDate?: string; petrolShop?: string };
   generatedBy: string;
+  reportType?: ReportType;
 }): Promise<Buffer> {
+  const reportType: ReportType = params.reportType ?? 'all';
   const filterParts: string[] = [];
   if (params.filters.vehicleNo) filterParts.push(`Vehicle: ${params.filters.vehicleNo}`);
   if (params.filters.startDate) filterParts.push(`From: ${params.filters.startDate}`);
@@ -444,14 +448,28 @@ export async function generateFuelReportWorkbook(params: {
     merges: ['A1:N1', 'A2:N2'],
   });
 
+  const sheets: { name: string; xml: string }[] = [];
+  if (reportType === 'all' || reportType === 'summary') {
+    sheets.push({ name: 'Summary Report', xml: sheet1Xml });
+  }
+  if (reportType === 'all' || reportType === 'details') {
+    sheets.push({ name: 'Details Report', xml: sheet2Xml });
+  }
+
+  const sheetOverridesXml = sheets
+    .map(
+      (_s, idx) =>
+        `  <Override PartName="/xl/worksheets/sheet${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    )
+    .join('\n');
+
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+${sheetOverridesXml}
 </Types>`;
 
   const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -459,28 +477,42 @@ export async function generateFuelReportWorkbook(params: {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
 
+  const workbookSheetsXml = sheets
+    .map((s, idx) => `    <sheet name="${escapeXml(s.name)}" sheetId="${idx + 1}" r:id="rId${idx + 1}"/>`)
+    .join('\n');
+
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="Vehicle Summary" sheetId="1" r:id="rId1"/>
-    <sheet name="Fuel Transactions" sheetId="2" r:id="rId2"/>
+${workbookSheetsXml}
   </sheets>
 </workbook>`;
 
+  const stylesRelId = sheets.length + 1;
+  const sheetRelsXml = sheets
+    .map(
+      (_s, idx) =>
+        `  <Relationship Id="rId${idx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${idx + 1}.xml"/>`
+    )
+    .join('\n');
+
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+${sheetRelsXml}
+  <Relationship Id="rId${stylesRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
-  return buildZip([
+  const zipFiles: { name: string; content: string | Buffer }[] = [
     { name: '[Content_Types].xml', content: contentTypesXml },
     { name: '_rels/.rels', content: rootRelsXml },
     { name: 'xl/workbook.xml', content: workbookXml },
     { name: 'xl/_rels/workbook.xml.rels', content: workbookRelsXml },
     { name: 'xl/styles.xml', content: STYLES_XML },
-    { name: 'xl/worksheets/sheet1.xml', content: sheet1Xml },
-    { name: 'xl/worksheets/sheet2.xml', content: sheet2Xml },
-  ]);
+    ...sheets.map((s, idx) => ({
+      name: `xl/worksheets/sheet${idx + 1}.xml`,
+      content: s.xml,
+    })),
+  ];
+
+  return buildZip(zipFiles);
 }

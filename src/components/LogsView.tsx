@@ -18,7 +18,7 @@ const ACTION_LABELS: Record<string, string> = {
   ENTRY_UPDATED: 'Fuel Entry Updated',
   ENTRY_DELETED: 'Fuel Entry Deleted',
   REPORT_EXPORTED_EXCEL: 'Excel Exported',
-  REPORT_PRINTED_A4: 'A4 Report Printed',
+  REPORT_PRINTED_A4: 'Report Printed',
   USER_CREATED: 'User Created',
   USER_UPDATED: 'User Updated',
   USER_DELETED: 'User Deleted',

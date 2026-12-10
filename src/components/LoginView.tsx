@@ -102,7 +102,7 @@ export function LoginView({ authStatus, onAuthenticated }: LoginViewProps) {
           </h1>
           <p className="text-sm leading-relaxed text-slate-300">
             Track odometer mileage, per-liter fuel efficiency, verified receipt slips, and
-            audit-ready A4 landscape or Excel reports backed by Turso Database.
+            audit-ready Summary, Details, and Excel reports backed by Turso Database.
           </p>
 
           <div className="grid grid-cols-3 gap-6 pt-6 border-t border-white/15">
@@ -116,7 +116,7 @@ export function LoginView({ authStatus, onAuthenticated }: LoginViewProps) {
             </div>
             <div>
               <div className="text-xs text-slate-400">Exports</div>
-              <div className="mt-1 text-sm font-medium text-white">A4 Landscape & XLSX</div>
+              <div className="mt-1 text-sm font-medium text-white">Print, PDF & XLSX</div>
             </div>
           </div>
         </div>

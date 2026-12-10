@@ -23,6 +23,7 @@ import {
   generateFuelReportWorkbook,
   type ExportFuelEntry,
   type ExportVehicleSummary,
+  type ReportType,
 } from './excel.ts';
 import {
   validateFuelEntryPayload,
@@ -884,6 +885,10 @@ export function createApiApp(): Express {
         args,
       });
 
+      const rawReportType = typeof req.query.reportType === 'string' ? req.query.reportType.trim().toLowerCase() : 'all';
+      const reportType: ReportType =
+        rawReportType === 'summary' || rawReportType === 'details' ? rawReportType : 'all';
+
       const entries = entriesRes.rows.map((r) => mapFuelRow(r as unknown as Record<string, unknown>));
       const summaries = computeVehicleSummaries(entries);
       const actor = req.user!;
@@ -893,7 +898,15 @@ export function createApiApp(): Express {
         summaries,
         filters,
         generatedBy: `${actor.full_name} (${actor.username})`,
+        reportType,
       });
+
+      const reportTypeLabel =
+        reportType === 'summary'
+          ? 'Summary Report'
+          : reportType === 'details'
+            ? 'Details Report'
+            : 'Summary & Details Report';
 
       await logActivity({
         userId: actor.id,
@@ -901,14 +914,20 @@ export function createApiApp(): Express {
         userRole: actor.role,
         action: 'REPORT_EXPORTED_EXCEL',
         entityType: 'report',
-        details: `Exported Excel report (${entries.length} records, ${summaries.length} vehicles${filters.vehicleNo ? `, Vehicle: ${filters.vehicleNo}` : ''}).`,
+        details: `Exported Excel ${reportTypeLabel} (${entries.length} records, ${summaries.length} vehicles${filters.vehicleNo ? `, Vehicle: ${filters.vehicleNo}` : ''}).`,
         ipAddress: getClientIp(req),
       });
 
       const dateTag = new Date().toISOString().slice(0, 10);
       const vehicleTag = filters.vehicleNo ? `_${filters.vehicleNo.replace(/[^A-Z0-9-]/g, '')}` : '_AllFleet';
+      const typeTag =
+        reportType === 'summary'
+          ? 'SummaryReport'
+          : reportType === 'details'
+            ? 'DetailsReport'
+            : 'Report';
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', `attachment; filename="FleetFuel_Report${vehicleTag}_${dateTag}.xlsx"`);
+      res.setHeader('Content-Disposition', `attachment; filename="FleetFuel_${typeTag}${vehicleTag}_${dateTag}.xlsx"`);
       res.send(buffer);
     } catch (err) {
       console.error('Excel export error:', err);
@@ -919,14 +938,14 @@ export function createApiApp(): Express {
   app.post('/api/reports/log-print', requireAuth, async (req: AuthedRequest, res: Response) => {
     try {
       const actor = req.user!;
-      const scope = typeof req.body?.scope === 'string' ? req.body.scope.slice(0, 200) : 'A4 Landscape Fuel Report';
+      const scope = typeof req.body?.scope === 'string' ? req.body.scope.slice(0, 200) : 'Fuel Report';
       await logActivity({
         userId: actor.id,
         username: actor.username,
         userRole: actor.role,
         action: 'REPORT_PRINTED_A4',
         entityType: 'report',
-        details: `Printed / exported A4 Landscape report (${scope}).`,
+        details: `Printed / exported report (${scope}).`,
         ipAddress: getClientIp(req),
       });
       res.json({ ok: true });

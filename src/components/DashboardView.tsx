@@ -210,7 +210,7 @@ export function DashboardView({
             </h3>
             <p className="text-sm text-slate-600">
               Start logging vehicle odometer readings, fuel costs, and receipt slips to track per-vehicle
-              consumption and export A4 landscape or Excel reports.
+              consumption and export Summary, Details, or Excel reports.
             </p>
             {canManageEntries && (
               <div className="pt-3 flex flex-wrap items-center justify-center gap-3">

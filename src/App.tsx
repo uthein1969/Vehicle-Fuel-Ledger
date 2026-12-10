@@ -256,7 +256,7 @@ export default function App() {
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'entry-form', label: 'Fuel Data Entry', icon: FilePlus2 },
         { id: 'vehicle-setup', label: 'Vehicle Setup', icon: Car },
-        { id: 'reports', label: 'Reports (A4 / Excel)', icon: FileSpreadsheet },
+        { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
         { id: 'users', label: 'Users & Permissions', icon: Users },
         { id: 'logs', label: 'Activity Logs', icon: ClipboardList },
       ]
@@ -265,11 +265,11 @@ export default function App() {
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
           { id: 'entry-form', label: 'Fuel Data Entry', icon: FilePlus2 },
           { id: 'vehicle-setup', label: 'Vehicle Setup', icon: Car },
-          { id: 'reports', label: 'Reports (A4 / Excel)', icon: FileSpreadsheet },
+          { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
         ]
       : [
           { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-          { id: 'reports', label: 'Reports (A4 / Excel)', icon: FileSpreadsheet },
+          { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
         ];
 
   const breadcrumbLabel: Record<AppView, string> = {
@@ -277,7 +277,7 @@ export default function App() {
     'vehicle-detail': `Fleet Dashboard / ${selectedVehicleNo ?? 'Vehicle'}`,
     'entry-form': editingEntry ? `Fuel Data Entry / Edit #${editingEntry.id}` : 'Fuel Data Entry',
     'vehicle-setup': 'Vehicle Setup / Standard Consumption Rates',
-    reports: 'Reports / A4 Landscape & Excel',
+    reports: 'Reports / Summary & Details',
     users: 'Administration / Users & Permissions',
     logs: 'Administration / Activity Logs',
   };

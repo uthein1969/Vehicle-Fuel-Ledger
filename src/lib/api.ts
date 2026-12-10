@@ -68,8 +68,19 @@ export async function fetchSlipBlobUrl(entryId: number, token: string): Promise<
   return URL.createObjectURL(blob);
 }
 
-export async function downloadExcelReport(filters: Partial<FuelFilters>, token: string): Promise<void> {
-  const qs = buildFilterQuery(filters);
+export async function downloadExcelReport(
+  filters: Partial<FuelFilters>,
+  token: string,
+  reportType?: 'all' | 'summary' | 'details'
+): Promise<void> {
+  const params = new URLSearchParams();
+  if (filters.vehicleNo) params.set('vehicleNo', filters.vehicleNo);
+  if (filters.startDate) params.set('startDate', filters.startDate);
+  if (filters.endDate) params.set('endDate', filters.endDate);
+  if (filters.petrolShop) params.set('petrolShop', filters.petrolShop);
+  if (filters.search) params.set('search', filters.search);
+  if (reportType) params.set('reportType', reportType);
+  const qs = params.toString() ? `?${params.toString()}` : '';
   const res = await fetch(`/api/reports/export-excel${qs}`, {
     headers: { Authorization: `Bearer ${token}` },
   });

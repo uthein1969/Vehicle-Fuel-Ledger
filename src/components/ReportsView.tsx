@@ -13,6 +13,8 @@ interface ReportsViewProps {
   onChangeFilters: (next: FuelFilters) => void;
 }
 
+export type ReportOption = 'summary' | 'details' | 'all';
+
 export function ReportsView({
   data,
   loading,
@@ -21,6 +23,7 @@ export function ReportsView({
   filters,
   onChangeFilters,
 }: ReportsViewProps) {
+  const [reportOption, setReportOption] = useState<ReportOption>('all');
   const [exportingExcel, setExportingExcel] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -28,18 +31,28 @@ export function ReportsView({
   const entries = data?.entries ?? [];
   const kpis = data?.kpis;
 
+  const showSummary = reportOption === 'summary' || reportOption === 'all';
+  const showDetails = reportOption === 'details' || reportOption === 'all';
+
+  const reportOptionLabel =
+    reportOption === 'summary'
+      ? 'Summary Report'
+      : reportOption === 'details'
+        ? 'Details Report'
+        : 'Summary & Details Report';
+
   const hasFilters = Boolean(
     filters.vehicleNo || filters.startDate || filters.endDate || filters.petrolShop || filters.search
   );
 
-  const handlePrintA4Landscape = async () => {
-    const scopeParts: string[] = [];
+  const handlePrintReport = async () => {
+    const scopeParts: string[] = [reportOptionLabel];
     if (filters.vehicleNo) scopeParts.push(`Vehicle ${filters.vehicleNo}`);
     if (filters.startDate || filters.endDate) {
       scopeParts.push(`${filters.startDate || 'Start'} to ${filters.endDate || 'Present'}`);
     }
     if (filters.petrolShop) scopeParts.push(`Shop: ${filters.petrolShop}`);
-    const scope = scopeParts.length > 0 ? scopeParts.join(', ') : 'All Vehicles & Dates';
+    const scope = scopeParts.join(', ');
 
     try {
       await apiFetch('/api/reports/log-print', {
@@ -57,7 +70,7 @@ export function ReportsView({
     setExportError(null);
     setExportingExcel(true);
     try {
-      await downloadExcelReport(filters, token);
+      await downloadExcelReport(filters, token, reportOption);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Failed to export Excel workbook.');
     } finally {
@@ -82,10 +95,10 @@ export function ReportsView({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-lg font-semibold text-slate-900">
-              Fuel Consumption Report · A4 Landscape & Excel Export
+              Fuel Consumption Reports
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
-              Filter by vehicle, station, or date range. Print formatted A4 Landscape sheets or export full XLSX workbooks.
+              Select Summary Report, Details Report, or both. Filter by vehicle, station, or date range to print or export Excel.
             </p>
           </div>
 
@@ -102,13 +115,69 @@ export function ReportsView({
             <button
               type="button"
               disabled={entries.length === 0}
-              onClick={handlePrintA4Landscape}
+              onClick={handlePrintReport}
               className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Printer className="h-4 w-4" />
-              <span>Print A4 Landscape / PDF</span>
+              <span>Print / Save PDF</span>
             </button>
           </div>
+        </div>
+
+        {/* Report Type Option Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-600">Report Option:</span>
+            <div
+              role="radiogroup"
+              aria-label="Select report type"
+              className="inline-flex items-center rounded-lg bg-slate-100 p-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={reportOption === 'summary'}
+                onClick={() => setReportOption('summary')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  reportOption === 'summary'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Summary Report
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={reportOption === 'details'}
+                onClick={() => setReportOption('details')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  reportOption === 'details'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Details Report
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={reportOption === 'all'}
+                onClick={() => setReportOption('all')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  reportOption === 'all'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Summary & Details
+              </button>
+            </div>
+          </div>
+
+          <span className="text-xs text-slate-500">
+            Active output: <strong className="text-slate-800">{reportOptionLabel}</strong>
+          </span>
         </div>
 
         {exportError && (
@@ -175,22 +244,26 @@ export function ReportsView({
                 <span>Reset Filters</span>
               </button>
             ) : (
-              <span className="text-xs text-slate-400">A4 Landscape Preview Ready</span>
+              <span className="text-xs text-slate-400">Print Preview Ready</span>
             )}
           </div>
         </div>
       </section>
 
-      {/* Printable A4 Landscape Document Sheet */}
+      {/* Printable Document Sheet */}
       <article className="print-sheet rounded-xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6">
         {/* Document Header */}
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
           <div>
             <div className="text-xs font-medium text-slate-500">
-              FLEETFUELEDGER · VEHICLE FUEL CONSUMPTION REPORT
+              FLEETFUELEDGER · {reportOptionLabel.toUpperCase()}
             </div>
             <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900">
-              Vehicle Fuel Consumption & Expense Report (A4 Landscape)
+              {reportOption === 'summary'
+                ? 'Vehicle Fuel Consumption — Summary Report'
+                : reportOption === 'details'
+                  ? 'Vehicle Fuel Consumption — Details Report'
+                  : 'Vehicle Fuel Consumption & Expense Report'}
             </h2>
             <p className="mt-1 text-xs text-slate-600">{filterScopeText}</p>
           </div>
@@ -229,10 +302,11 @@ export function ReportsView({
           </div>
         </div>
 
-        {/* Section 1: Vehicle Summary Table */}
+        {/* Section 1: Summary Report Table */}
+        {showSummary && (
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-slate-900">
-            01. Vehicle Consumption Summary
+            {reportOption === 'all' ? '01. Summary Report — Vehicle Consumption' : 'Summary Report — Vehicle Consumption'}
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs border border-slate-300">
@@ -321,11 +395,13 @@ export function ReportsView({
             </table>
           </div>
         </div>
+        )}
 
-        {/* Section 2: Detailed Fuel Transactions Table (A4 Landscape full width) */}
+        {/* Section 2: Details Report Table */}
+        {showDetails && (
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-slate-900">
-            02. Detailed Fuel Entry Ledger
+            {reportOption === 'all' ? '02. Details Report — Fuel Entry Ledger' : 'Details Report — Fuel Entry Ledger'}
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[11px] border border-slate-300">
@@ -424,8 +500,9 @@ export function ReportsView({
             </table>
           </div>
         </div>
+        )}
 
-        {/* Approval / Signature Block for A4 Landscape Print */}
+        {/* Approval / Signature Block */}
         <footer className="grid grid-cols-3 gap-8 pt-8 text-xs text-slate-600">
           <div className="border-t border-slate-400 pt-2">
             <div className="font-semibold text-slate-900">Prepared By</div>

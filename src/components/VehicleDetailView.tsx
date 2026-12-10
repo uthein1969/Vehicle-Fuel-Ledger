@@ -122,7 +122,7 @@ export function VehicleDetailView({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Printer className="h-3.5 w-3.5" />
-            <span>A4 Landscape Report</span>
+            <span>Open Report</span>
           </button>
           <button
             type="button"
