@@ -161,7 +161,7 @@ export function DashboardView({
       {/* 4-Column KPI Strip */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="text-xs text-slate-500">Total Kilometers · စုစုပေါင်း ကီလိုမီတာ</div>
+          <div className="text-xs text-slate-500">Total Kilometers</div>
           <div className="mt-2 text-2xl font-semibold font-mono-num text-slate-900">
             {loading && !data ? '—' : `${formatKm(kpis?.totalKm ?? 0)} km`}
           </div>
@@ -171,17 +171,17 @@ export function DashboardView({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="text-xs text-slate-500">Total Fuel Used · ဆီလီတာ စုစုပေါင်း</div>
+          <div className="text-xs text-slate-500">Total Fuel Used</div>
           <div className="mt-2 text-2xl font-semibold font-mono-num text-slate-900">
             {loading && !data ? '—' : `${formatLiters(kpis?.totalLiters ?? 0)} L`}
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
-            Calculated from total MMK / 1L rate
+            Total liters filled across fleet
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="text-xs text-slate-500">Total Fuel Cost · ဆီဖိုး ကုန်ကျစရိတ်</div>
+          <div className="text-xs text-slate-500">Total Fuel Cost</div>
           <div className="mt-2 text-2xl font-semibold font-mono-num text-teal-700">
             {loading && !data ? '—' : `${formatMMK(kpis?.totalAmountMmk ?? 0)} MMK`}
           </div>
@@ -191,7 +191,7 @@ export function DashboardView({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="text-xs text-slate-500">Fleet Efficiency · ပျမ်းမျှ ဆီစားနှုန်း</div>
+          <div className="text-xs text-slate-500">Fleet Efficiency</div>
           <div className="mt-2 text-2xl font-semibold font-mono-num text-slate-900">
             {loading && !data ? '—' : `${formatRate(kpis?.avgKmPerLiter ?? 0)} km/L`}
           </div>
@@ -242,7 +242,7 @@ export function DashboardView({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Vehicle Fuel Summary · ကားတစ်စီးချင်းစီ အသုံးပြုနှုန်း
+                  Vehicle Fuel Summary
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Click any Vehicle No to inspect full trip history, efficiency trend, and slips.
@@ -478,7 +478,7 @@ export function DashboardView({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Dashboard Transactions · ဆီဖြည့်မှတ်တမ်းများ
+                  Dashboard Transactions
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Showing {entries.length} fuel entries. Preview attached receipt slips directly from any row.

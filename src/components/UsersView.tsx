@@ -149,7 +149,7 @@ export function UsersView({ token, currentUser }: UsersViewProps) {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Users & Menu Permissions · အသုံးပြုသူနှင့် ခွင့်ပြုချက်များ
+          Users & Menu Permissions
         </h1>
         <p className="mt-0.5 text-xs text-slate-500">
           Assign User Right (Only Dashboard View & Report) or Admin Right (All Functions).

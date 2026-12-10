@@ -341,7 +341,7 @@ export function FuelEntryFormView({
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
             {isEditing
               ? `Edit Fuel Entry — ${editingEntry?.vehicle_no}`
-              : 'Fuel Data Entry Form · စက်သုံးဆီ ဖြည့်သွင်းမှု မှတ်တမ်း'}
+              : 'Fuel Data Entry Form'}
           </h1>
         </div>
       </div>
@@ -633,7 +633,7 @@ export function FuelEntryFormView({
                   </h2>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  သတ်မှတ်နှုန်းဖြင့် ဆီလီတာ တွက်ချက်မှု
+                  Standard fuel estimate based on vehicle setup
                 </p>
               </div>
               {normalizedVehicleNo && !quickSetupOpen && (
@@ -668,7 +668,7 @@ export function FuelEntryFormView({
                 <div className="space-y-2.5">
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Vehicle Type · ကားအမျိုးအစား
+                      Vehicle Type
                     </label>
                     <input
                       type="text"
@@ -750,7 +750,7 @@ export function FuelEntryFormView({
             {/* Primary Expected Liters Result */}
             <div className="rounded-lg border border-teal-200 bg-teal-50/50 px-4 py-3">
               <div className="text-xs text-teal-900">
-                Expected Fuel Liters (Standard) · သတ်မှတ်နှုန်းအရ ဆီလီတာ
+                Expected Fuel Liters (Standard)
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-2 flex-wrap">
                 <span className="text-xl font-bold font-mono-num text-teal-800 whitespace-nowrap">
@@ -833,7 +833,7 @@ export function FuelEntryFormView({
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Fuel Slip Attachment · ဆီ Slip ပူးတွဲရန်
+                  Fuel Slip Attachment
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   JPEG, PNG, or WebP receipt photo (auto-optimized).

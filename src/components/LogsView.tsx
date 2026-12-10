@@ -65,7 +65,7 @@ export function LogsView({ token }: LogsViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Activity Audit Logs · စနစ်အသုံးပြုမှု မှတ်တမ်းအားလုံး
+            Activity Audit Logs
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
             Complete audit trail of sign-ins, fuel data entries, edits, deletions, exports, and permission changes.

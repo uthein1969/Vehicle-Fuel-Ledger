@@ -110,7 +110,7 @@ export function VehicleDetailView({
               {vehicleNo}
             </h1>
             <span className="text-xs text-slate-500">
-              Vehicle Fuel Details · ကားနံပါတ်အလိုက် စက်သုံးဆီ အသေးစိတ်မှတ်တမ်း
+              Vehicle Fuel Consumption Details
             </span>
           </div>
         </div>

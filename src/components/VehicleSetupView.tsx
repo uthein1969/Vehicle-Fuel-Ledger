@@ -148,7 +148,7 @@ export function VehicleSetupView({
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-          Vehicle Consumption Setup · ကားအမျိုးအစားနှင့် ဆီစားနှုန်း သတ်မှတ်ခြင်း
+          Vehicle Consumption Setup
         </h1>
         <p className="mt-0.5 text-xs text-slate-500">
           Configure Vehicle Type, Engine Power, and Standard km per 1 Liter for each vehicle. The
@@ -194,7 +194,7 @@ export function VehicleSetupView({
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="vs-vehicle-no" className="block text-xs font-medium text-slate-700 mb-1">
-                Vehicle No · ကားနံပါတ် <span className="text-red-600">*</span>
+                Vehicle No <span className="text-red-600">*</span>
               </label>
               <input
                 id="vs-vehicle-no"
@@ -215,7 +215,7 @@ export function VehicleSetupView({
 
             <div>
               <label htmlFor="vs-type" className="block text-xs font-medium text-slate-700 mb-1">
-                Vehicle Type · ကားအမျိုးအစား <span className="text-red-600">*</span>
+                Vehicle Type <span className="text-red-600">*</span>
               </label>
               <input
                 id="vs-type"

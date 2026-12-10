@@ -190,7 +190,7 @@ export function ReportsView({
               FLEETFUELEDGER · VEHICLE FUEL CONSUMPTION REPORT
             </div>
             <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900">
-              စက်သုံးဆီ အသုံးပြုနှုန်း နှင့် ကုန်ကျစရိတ် အစီရင်ခံစာ (A4 Landscape)
+              Vehicle Fuel Consumption & Expense Report (A4 Landscape)
             </h2>
             <p className="mt-1 text-xs text-slate-600">{filterScopeText}</p>
           </div>
@@ -232,7 +232,7 @@ export function ReportsView({
         {/* Section 1: Vehicle Summary Table */}
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-slate-900">
-            01. Vehicle Consumption Summary · ကားနံပါတ်အလိုက် စုစုပေါင်းအကျဉ်းချုပ်
+            01. Vehicle Consumption Summary
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs border border-slate-300">
@@ -325,7 +325,7 @@ export function ReportsView({
         {/* Section 2: Detailed Fuel Transactions Table (A4 Landscape full width) */}
         <div className="space-y-2.5">
           <h3 className="text-sm font-semibold text-slate-900">
-            02. Detailed Fuel Entry Ledger · ဆီဖြည့်သွင်းမှု အသေးစိတ်ဇယား
+            02. Detailed Fuel Entry Ledger
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[11px] border border-slate-300">

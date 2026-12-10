@@ -95,7 +95,7 @@ export function LoginView({ authStatus, onAuthenticated }: LoginViewProps) {
 
         <div className="relative z-10 max-w-xl space-y-5">
           <p className="text-sm font-medium text-teal-300">
-            စက်သုံးဆီ အသုံးပြုနှုန်း တွက်ချက်မှု နှင့် မှတ်တမ်းစနစ်
+            Fleet Fuel Consumption & Expense Management
           </p>
           <h1 className="text-4xl font-semibold tracking-tight leading-tight text-balance">
             Precision fuel accounting for every vehicle in your fleet.
@@ -144,7 +144,7 @@ export function LoginView({ authStatus, onAuthenticated }: LoginViewProps) {
             <p className="text-sm text-slate-600">
               {isSetupMode
                 ? 'Set up the primary administrator account to unlock fuel entry, user permissions, and activity audit logs.'
-                : 'အသုံးပြုသူ အမည်နှင့် စကားဝှက်ဖြင့် ဝင်ရောက်ပါ။'}
+                : 'Enter your username and password to access the fleet portal.'}
             </p>
           </div>
 
