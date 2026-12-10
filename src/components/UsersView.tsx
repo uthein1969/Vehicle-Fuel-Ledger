@@ -152,7 +152,7 @@ export function UsersView({ token, currentUser }: UsersViewProps) {
           Users & Menu Permissions
         </h1>
         <p className="mt-0.5 text-xs text-slate-500">
-          Assign User Right (Only Dashboard View & Report) or Admin Right (All Functions).
+          Assign User (Dashboard & Report Only), User (Super Level), or Admin (All Functions).
         </p>
       </div>
 
@@ -234,12 +234,15 @@ export function UsersView({ token, currentUser }: UsersViewProps) {
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
               >
                 <option value="user">User — Dashboard & Report Only</option>
+                <option value="super_user">User (Super Level) — Dashboard, Entry, Setup & Reports</option>
                 <option value="admin">Admin — All Functions</option>
               </select>
               <p className="mt-1.5 text-xs text-slate-500">
                 {role === 'user'
                   ? 'Can view Dashboard, Vehicle Details, Slip Previews, A4 Landscape Reports, and Excel Export.'
-                  : 'Full access including Fuel Data Entry, Edit/Delete, User Management, and Audit Logs.'}
+                  : role === 'super_user'
+                    ? 'Access to Dashboard, Fuel Data Entry, Vehicle Setup, and Reports (A4 / Excel).'
+                    : 'Full access including Fuel Data Entry, Vehicle Setup, User Management, and Activity Logs.'}
               </p>
             </div>
 
@@ -298,6 +301,7 @@ export function UsersView({ token, currentUser }: UsersViewProps) {
                             className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-teal-600 focus:outline-none"
                           >
                             <option value="user">User (Dashboard & Report Only)</option>
+                            <option value="super_user">User (Super Level)</option>
                             <option value="admin">Admin (All Functions)</option>
                           </select>
                         </td>

@@ -6,11 +6,15 @@ import { getDb, getDbMode, initDatabase, isVercelWithoutTurso } from './db.ts';
 import {
   createSession,
   deleteSessionByHash,
+  formatRoleLabel,
   getClientIp,
   hashPassword,
+  isValidUserRole,
   logActivity,
+  normalizeUserRole,
   requireAdmin,
   requireAuth,
+  requireSuperOrAdmin,
   verifyPassword,
   verifyPlaintextConstantTime,
   type AuthedRequest,
@@ -375,7 +379,7 @@ export function createApiApp(): Express {
 
       const row = userRes.rows[0];
       const userId = Number(row.id);
-      const role = String(row.role) === 'admin' ? 'admin' : 'user';
+      const role = normalizeUserRole(row.role);
 
       if (Number(row.is_active) !== 1) {
         await logActivity({
@@ -633,7 +637,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.post('/api/entries', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+  app.post('/api/entries', requireAuth, requireSuperOrAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const parsed = validateFuelEntryPayload((req.body ?? {}) as Record<string, unknown>);
       if (!parsed.ok) {
@@ -714,7 +718,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.put('/api/entries/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+  app.put('/api/entries/:id', requireAuth, requireSuperOrAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -819,7 +823,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.delete('/api/entries/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+  app.delete('/api/entries/:id', requireAuth, requireSuperOrAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -941,14 +945,14 @@ export function createApiApp(): Express {
       const result = await db.execute(`
         SELECT id, username, full_name, role, is_active, created_at, updated_at
         FROM users
-        ORDER BY role ASC, username ASC
+        ORDER BY CASE role WHEN 'admin' THEN 1 WHEN 'super_user' THEN 2 ELSE 3 END, username ASC
       `);
       res.json({
         users: result.rows.map((r) => ({
           id: Number(r.id),
           username: String(r.username),
           full_name: String(r.full_name),
-          role: String(r.role) === 'admin' ? 'admin' : 'user',
+          role: normalizeUserRole(r.role),
           is_active: Number(r.is_active) === 1,
           created_at: String(r.created_at),
           updated_at: String(r.updated_at),
@@ -965,7 +969,12 @@ export function createApiApp(): Express {
       const username = validateUsername(req.body?.username);
       const fullName = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : '';
       const password = validatePasswordStrength(req.body?.password);
-      const role = req.body?.role === 'admin' ? 'admin' : 'user';
+      const rawRole = req.body?.role ?? 'user';
+      if (!isValidUserRole(rawRole)) {
+        res.status(400).json({ error: 'Invalid menu permission role.' });
+        return;
+      }
+      const role = rawRole;
 
       if (!username) {
         res.status(400).json({ error: 'Username must be 3-32 characters (letters, numbers, ., _, -).' });
@@ -1003,7 +1012,7 @@ export function createApiApp(): Express {
         action: 'USER_CREATED',
         entityType: 'user',
         entityId: newUserId,
-        details: `Created user "${username}" (${fullName}) with permission "${role === 'admin' ? 'Admin (All Functions)' : 'User (Dashboard & Report Only)'}".`,
+        details: `Created user "${username}" (${fullName}) with permission "${formatRoleLabel(role)}".`,
         ipAddress: getClientIp(req),
       });
 
@@ -1045,8 +1054,12 @@ export function createApiApp(): Express {
         typeof req.body?.full_name === 'string' && req.body.full_name.trim()
           ? req.body.full_name.trim().slice(0, 80)
           : String(target.full_name);
+      if (req.body?.role !== undefined && !isValidUserRole(req.body.role)) {
+        res.status(400).json({ error: 'Invalid menu permission role.' });
+        return;
+      }
       const nextRole =
-        req.body?.role === 'admin' || req.body?.role === 'user' ? req.body.role : String(target.role);
+        req.body?.role !== undefined ? req.body.role : normalizeUserRole(target.role);
       const nextActive =
         typeof req.body?.is_active === 'boolean' ? (req.body.is_active ? 1 : 0) : Number(target.is_active);
       const newPassword = req.body?.password ? validatePasswordStrength(req.body.password) : null;
@@ -1230,7 +1243,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.post('/api/vehicle-profiles', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+  app.post('/api/vehicle-profiles', requireAuth, requireSuperOrAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const parsed = validateVehicleProfilePayload((req.body ?? {}) as Record<string, unknown>);
       if (!parsed.ok) {
@@ -1300,7 +1313,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.put('/api/vehicle-profiles/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+  app.put('/api/vehicle-profiles/:id', requireAuth, requireSuperOrAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1359,7 +1372,7 @@ export function createApiApp(): Express {
     }
   });
 
-  app.delete('/api/vehicle-profiles/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+  app.delete('/api/vehicle-profiles/:id', requireAuth, requireSuperOrAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
@@ -1402,7 +1415,7 @@ export function createApiApp(): Express {
   // ---------------------------------------------------------------------------
   // Optional Sample Fleet Data Loader (Admin Only)
   // ---------------------------------------------------------------------------
-  app.post('/api/sample-data', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+  app.post('/api/sample-data', requireAuth, requireSuperOrAdmin, async (req: AuthedRequest, res: Response) => {
     try {
       const db = getDb();
       const actor = req.user!;

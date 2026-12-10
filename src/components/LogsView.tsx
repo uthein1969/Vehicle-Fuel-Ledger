@@ -153,7 +153,15 @@ export function LogsView({ token }: LogsViewProps) {
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="font-semibold text-slate-900">{log.username}</span>
                         <span className="mx-1.5 text-slate-300">·</span>
-                        <span className="text-slate-500">{log.user_role}</span>
+                        <span className="text-slate-500">
+                          {log.user_role === 'admin'
+                            ? 'Admin'
+                            : log.user_role === 'super_user'
+                              ? 'User (Super Level)'
+                              : log.user_role === 'user'
+                                ? 'User'
+                                : log.user_role}
+                        </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span

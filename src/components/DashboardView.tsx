@@ -59,7 +59,7 @@ export function DashboardView({
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
-  const isAdmin = user.role === 'admin';
+  const canManageEntries = user.role === 'admin' || user.role === 'super_user';
   const hasFilters = Boolean(
     filters.vehicleNo || filters.startDate || filters.endDate || filters.petrolShop || filters.search
   );
@@ -212,7 +212,7 @@ export function DashboardView({
               Start logging vehicle odometer readings, fuel costs, and receipt slips to track per-vehicle
               consumption and export A4 landscape or Excel reports.
             </p>
-            {isAdmin && (
+            {canManageEntries && (
               <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
@@ -484,7 +484,7 @@ export function DashboardView({
                   Showing {entries.length} fuel entries. Preview attached receipt slips directly from any row.
                 </p>
               </div>
-              {isAdmin && (
+              {canManageEntries && (
                 <button
                   type="button"
                   onClick={onAddNew}
@@ -510,13 +510,13 @@ export function DashboardView({
                     <th className="px-4 py-3 text-right">Total MMK</th>
                     <th className="px-4 py-3">Petrol Shop / Location</th>
                     <th className="px-4 py-3 text-center">Slip</th>
-                    {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
+                    {canManageEntries && <th className="px-4 py-3 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {entries.length === 0 ? (
                     <tr>
-                      <td colSpan={isAdmin ? 11 : 10} className="px-5 py-10 text-center text-sm text-slate-500">
+                      <td colSpan={canManageEntries ? 11 : 10} className="px-5 py-10 text-center text-sm text-slate-500">
                         No transactions found for the selected filter criteria.
                       </td>
                     </tr>
@@ -576,7 +576,7 @@ export function DashboardView({
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
-                        {isAdmin && (
+                        {canManageEntries && (
                           <td className="px-4 py-3 text-right whitespace-nowrap">
                             {confirmDeleteId === entry.id ? (
                               <div className="inline-flex items-center gap-1.5">

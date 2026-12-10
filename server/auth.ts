@@ -2,7 +2,23 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { getDb } from './db.ts';
 
-export type UserRole = 'admin' | 'user';
+export type UserRole = 'admin' | 'super_user' | 'user';
+
+export function isValidUserRole(value: unknown): value is UserRole {
+  return value === 'admin' || value === 'super_user' || value === 'user';
+}
+
+export function normalizeUserRole(value: unknown): UserRole {
+  if (value === 'admin') return 'admin';
+  if (value === 'super_user') return 'super_user';
+  return 'user';
+}
+
+export function formatRoleLabel(role: UserRole): string {
+  if (role === 'admin') return 'Admin (All Functions)';
+  if (role === 'super_user') return 'User (Super Level)';
+  return 'User (Dashboard & Report Only)';
+}
 
 export interface AuthUser {
   id: number;
@@ -163,7 +179,7 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
       id: Number(row.id),
       username: String(row.username),
       full_name: String(row.full_name),
-      role: String(row.role) === 'admin' ? 'admin' : 'user',
+      role: normalizeUserRole(row.role),
       is_active: Number(row.is_active),
     };
     req.sessionTokenHash = tokenHash;
@@ -172,6 +188,18 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
     console.error('Auth verification error:', err);
     res.status(500).json({ error: 'Authentication verification failed.' });
   }
+}
+
+export function requireSuperOrAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
+  if (!req.user) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  if (req.user.role !== 'admin' && req.user.role !== 'super_user') {
+    res.status(403).json({ error: 'Super Level User or Administrator permission required for this action.' });
+    return;
+  }
+  next();
 }
 
 export function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {

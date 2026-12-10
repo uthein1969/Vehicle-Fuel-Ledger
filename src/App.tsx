@@ -193,12 +193,14 @@ export default function App() {
 
   const navigateTo = (nextView: AppView) => {
     // Enforce Menu Permission on client as well as backend
+    const role = user?.role;
+    if (role !== 'admin' && (nextView === 'users' || nextView === 'logs')) {
+      return;
+    }
     if (
-      user?.role !== 'admin' &&
-      (nextView === 'entry-form' ||
-        nextView === 'vehicle-setup' ||
-        nextView === 'users' ||
-        nextView === 'logs')
+      role !== 'admin' &&
+      role !== 'super_user' &&
+      (nextView === 'entry-form' || nextView === 'vehicle-setup')
     ) {
       return;
     }
@@ -240,6 +242,13 @@ export default function App() {
   }
 
   const isAdmin = user.role === 'admin';
+  const canManageOperations = user.role === 'admin' || user.role === 'super_user';
+  const roleLabel =
+    user.role === 'admin'
+      ? 'Admin (All Functions)'
+      : user.role === 'super_user'
+        ? 'User (Super Level)'
+        : 'User (View & Report)';
 
   // Menu items strictly scoped by Menu Permission
   const navItems: { id: AppView; label: string; icon: React.ComponentType<{ className?: string }> }[] = isAdmin
@@ -251,10 +260,17 @@ export default function App() {
         { id: 'users', label: 'Users & Permissions', icon: Users },
         { id: 'logs', label: 'Activity Logs', icon: ClipboardList },
       ]
-    : [
-        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { id: 'reports', label: 'Reports (A4 / Excel)', icon: FileSpreadsheet },
-      ];
+    : canManageOperations
+      ? [
+          { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+          { id: 'entry-form', label: 'Fuel Data Entry', icon: FilePlus2 },
+          { id: 'vehicle-setup', label: 'Vehicle Setup', icon: Car },
+          { id: 'reports', label: 'Reports (A4 / Excel)', icon: FileSpreadsheet },
+        ]
+      : [
+          { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+          { id: 'reports', label: 'Reports (A4 / Excel)', icon: FileSpreadsheet },
+        ];
 
   const breadcrumbLabel: Record<AppView, string> = {
     dashboard: 'Fleet Dashboard',
@@ -306,7 +322,7 @@ export default function App() {
           <div className="text-xs">
             <div className="font-semibold text-slate-900 truncate">{user.full_name}</div>
             <div className="mt-0.5 text-slate-500 truncate">
-              @{user.username} · {isAdmin ? 'Admin (All Functions)' : 'User (View & Report)'}
+              @{user.username} · {roleLabel}
             </div>
             <div className="mt-1 text-[11px] text-slate-400">
               DB: {dbMode === 'turso' ? 'Turso Cloud' : 'libSQL Local'}
@@ -366,7 +382,7 @@ export default function App() {
             <div className="border-t border-slate-200 p-4 space-y-2">
               <div className="text-xs text-slate-600">
                 <div className="font-semibold text-slate-900">{user.full_name}</div>
-                <div>{isAdmin ? 'Admin (All Functions)' : 'User (View & Report)'}</div>
+                <div>{roleLabel}</div>
               </div>
               <button
                 type="button"
@@ -400,7 +416,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {isAdmin && view !== 'entry-form' && (
+            {canManageOperations && view !== 'entry-form' && (
               <button
                 type="button"
                 onClick={() => {
@@ -494,7 +510,7 @@ export default function App() {
             />
           )}
 
-          {view === 'entry-form' && isAdmin && (
+          {view === 'entry-form' && canManageOperations && (
             <FuelEntryFormView
               token={token}
               editingEntry={editingEntry}
@@ -514,7 +530,7 @@ export default function App() {
             />
           )}
 
-          {view === 'vehicle-setup' && isAdmin && (
+          {view === 'vehicle-setup' && canManageOperations && (
             <VehicleSetupView
               token={token}
               profiles={vehicleProfiles}

@@ -49,7 +49,7 @@ export function VehicleDetailView({
   const [exporting, setExporting] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
-  const isAdmin = user.role === 'admin';
+  const canManageEntries = user.role === 'admin' || user.role === 'super_user';
 
   useEffect(() => {
     let active = true;
@@ -252,19 +252,19 @@ export function VehicleDetailView({
                 <th className="px-4 py-3">Petrol Shop / Location</th>
                 <th className="px-4 py-3">Remark</th>
                 <th className="px-4 py-3 text-center">Slip</th>
-                {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
+                {canManageEntries && <th className="px-4 py-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={isAdmin ? 13 : 12} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={canManageEntries ? 13 : 12} className="px-5 py-10 text-center text-slate-500">
                     Loading vehicle transactions...
                   </td>
                 </tr>
               ) : entries.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 13 : 12} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={canManageEntries ? 13 : 12} className="px-5 py-10 text-center text-slate-500">
                     No transactions recorded for {vehicleNo}.
                   </td>
                 </tr>
@@ -321,7 +321,7 @@ export function VehicleDetailView({
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      {isAdmin && (
+                      {canManageEntries && (
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           {confirmDeleteId === entry.id ? (
                             <div className="inline-flex items-center gap-1.5">

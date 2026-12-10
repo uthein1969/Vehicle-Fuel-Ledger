@@ -151,7 +151,7 @@ export async function initDatabase(): Promise<void> {
         username TEXT NOT NULL UNIQUE,
         full_name TEXT NOT NULL,
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL CHECK(role IN ('admin', 'user')),
+        role TEXT NOT NULL CHECK(role IN ('admin', 'super_user', 'user')),
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -167,6 +167,74 @@ export async function initDatabase(): Promise<void> {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       )
     `);
+
+    // Migrate existing databases whose users table CHECK constraint only allowed ('admin', 'user')
+    const usersSchemaRes = await db.execute(
+      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'`
+    );
+    const usersTableSql = String(usersSchemaRes.rows[0]?.sql ?? '');
+    if (usersTableSql && !usersTableSql.includes('super_user')) {
+      const tx = await db.transaction('write');
+      try {
+        const recheck = await tx.execute(
+          `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'`
+        );
+        const recheckSql = String(recheck.rows[0]?.sql ?? '');
+        if (recheckSql && !recheckSql.includes('super_user')) {
+          await tx.execute(`DROP TABLE IF EXISTS users_new`);
+          await tx.execute(`DROP TABLE IF EXISTS sessions_backup`);
+          await tx.execute(`
+            CREATE TABLE users_new (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              username TEXT NOT NULL UNIQUE,
+              full_name TEXT NOT NULL,
+              password_hash TEXT NOT NULL,
+              role TEXT NOT NULL CHECK(role IN ('admin', 'super_user', 'user')),
+              is_active INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          `);
+          await tx.execute(`
+            INSERT INTO users_new (id, username, full_name, password_hash, role, is_active, created_at, updated_at)
+            SELECT id, username, full_name, password_hash, role, is_active, created_at, updated_at FROM users
+          `);
+          await tx.execute(`
+            CREATE TABLE sessions_backup (
+              token_hash TEXT PRIMARY KEY,
+              user_id INTEGER NOT NULL,
+              created_at TEXT NOT NULL,
+              expires_at TEXT NOT NULL
+            )
+          `);
+          await tx.execute(`
+            INSERT INTO sessions_backup (token_hash, user_id, created_at, expires_at)
+            SELECT token_hash, user_id, created_at, expires_at FROM sessions
+          `);
+          await tx.execute(`DROP TABLE sessions`);
+          await tx.execute(`DROP TABLE users`);
+          await tx.execute(`ALTER TABLE users_new RENAME TO users`);
+          await tx.execute(`
+            CREATE TABLE sessions (
+              token_hash TEXT PRIMARY KEY,
+              user_id INTEGER NOT NULL,
+              created_at TEXT NOT NULL,
+              expires_at TEXT NOT NULL,
+              FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+          `);
+          await tx.execute(`
+            INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+            SELECT token_hash, user_id, created_at, expires_at FROM sessions_backup
+          `);
+          await tx.execute(`DROP TABLE sessions_backup`);
+        }
+        await tx.commit();
+      } catch (err) {
+        await tx.rollback();
+        throw err;
+      }
+    }
 
     await db.execute(`
       CREATE TABLE IF NOT EXISTS fuel_entries (
