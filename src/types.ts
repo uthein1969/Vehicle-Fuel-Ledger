@@ -112,4 +112,23 @@ export interface ActivityLog {
   created_at: string;
 }
 
-export type AppView = 'dashboard' | 'vehicle-detail' | 'entry-form' | 'reports' | 'users' | 'logs';
+export interface VehicleProfile {
+  id: number;
+  vehicle_no: string;
+  vehicle_type: string;
+  engine_power: string;
+  standard_km_per_liter: number;
+  fuel_type: string;
+  remark: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AppView =
+  | 'dashboard'
+  | 'vehicle-detail'
+  | 'entry-form'
+  | 'vehicle-setup'
+  | 'reports'
+  | 'users'
+  | 'logs';

@@ -25,6 +25,7 @@ import {
   validatePasswordStrength,
   validateSlipImage,
   validateUsername,
+  validateVehicleProfilePayload,
 } from './validation.ts';
 
 interface FuelFilterParams {
@@ -1199,6 +1200,206 @@ export function createApiApp(): Express {
   });
 
   // ---------------------------------------------------------------------------
+  // Vehicle Standard Consumption Setup (vehicle_profiles)
+  // ---------------------------------------------------------------------------
+  app.get('/api/vehicle-profiles', requireAuth, async (_req: AuthedRequest, res: Response) => {
+    try {
+      const db = getDb();
+      const result = await db.execute(`
+        SELECT id, vehicle_no, vehicle_type, engine_power, standard_km_per_liter,
+               fuel_type, remark, created_at, updated_at
+        FROM vehicle_profiles
+        ORDER BY vehicle_no ASC
+      `);
+      res.json({
+        profiles: result.rows.map((r) => ({
+          id: Number(r.id),
+          vehicle_no: String(r.vehicle_no),
+          vehicle_type: String(r.vehicle_type),
+          engine_power: String(r.engine_power),
+          standard_km_per_liter: Number(r.standard_km_per_liter),
+          fuel_type: String(r.fuel_type ?? ''),
+          remark: String(r.remark ?? ''),
+          created_at: String(r.created_at),
+          updated_at: String(r.updated_at),
+        })),
+      });
+    } catch (err) {
+      console.error('List vehicle profiles error:', err);
+      res.status(500).json({ error: 'Failed to load vehicle setup profiles.' });
+    }
+  });
+
+  app.post('/api/vehicle-profiles', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const parsed = validateVehicleProfilePayload((req.body ?? {}) as Record<string, unknown>);
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+      }
+
+      const db = getDb();
+      const d = parsed.data;
+      const now = new Date().toISOString();
+      const actor = req.user!;
+
+      const existing = await db.execute({
+        sql: `SELECT id FROM vehicle_profiles WHERE vehicle_no = ?`,
+        args: [d.vehicle_no],
+      });
+
+      if (existing.rows.length > 0) {
+        const existingId = Number(existing.rows[0].id);
+        await db.execute({
+          sql: `UPDATE vehicle_profiles
+                SET vehicle_type = ?, engine_power = ?, standard_km_per_liter = ?,
+                    fuel_type = ?, remark = ?, updated_at = ?
+                WHERE id = ?`,
+          args: [d.vehicle_type, d.engine_power, d.standard_km_per_liter, d.fuel_type, d.remark, now, existingId],
+        });
+
+        await logActivity({
+          userId: actor.id,
+          username: actor.username,
+          userRole: actor.role,
+          action: 'VEHICLE_PROFILE_UPDATED',
+          entityType: 'vehicle_profile',
+          entityId: existingId,
+          details: `Updated vehicle setup for ${d.vehicle_no} (${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
+          ipAddress: getClientIp(req),
+        });
+
+        res.json({ id: existingId, ...d, updated_at: now });
+        return;
+      }
+
+      const ins = await db.execute({
+        sql: `INSERT INTO vehicle_profiles (
+                vehicle_no, vehicle_type, engine_power, standard_km_per_liter,
+                fuel_type, remark, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [d.vehicle_no, d.vehicle_type, d.engine_power, d.standard_km_per_liter, d.fuel_type, d.remark, now, now],
+      });
+
+      const id = Number(ins.lastInsertRowid);
+      await logActivity({
+        userId: actor.id,
+        username: actor.username,
+        userRole: actor.role,
+        action: 'VEHICLE_PROFILE_CREATED',
+        entityType: 'vehicle_profile',
+        entityId: id,
+        details: `Created vehicle setup for ${d.vehicle_no} (${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
+        ipAddress: getClientIp(req),
+      });
+
+      res.status(201).json({ id, ...d, created_at: now, updated_at: now });
+    } catch (err) {
+      console.error('Create vehicle profile error:', err);
+      res.status(500).json({ error: 'Failed to save vehicle setup profile.' });
+    }
+  });
+
+  app.put('/api/vehicle-profiles/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid vehicle profile ID.' });
+        return;
+      }
+
+      const parsed = validateVehicleProfilePayload((req.body ?? {}) as Record<string, unknown>);
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+      }
+
+      const db = getDb();
+      const existing = await db.execute({ sql: `SELECT id FROM vehicle_profiles WHERE id = ?`, args: [id] });
+      if (existing.rows.length === 0) {
+        res.status(404).json({ error: 'Vehicle profile not found.' });
+        return;
+      }
+
+      const d = parsed.data;
+      const dup = await db.execute({
+        sql: `SELECT id FROM vehicle_profiles WHERE vehicle_no = ? AND id != ?`,
+        args: [d.vehicle_no, id],
+      });
+      if (dup.rows.length > 0) {
+        res.status(409).json({ error: `Vehicle setup for "${d.vehicle_no}" already exists.` });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      await db.execute({
+        sql: `UPDATE vehicle_profiles
+              SET vehicle_no = ?, vehicle_type = ?, engine_power = ?, standard_km_per_liter = ?,
+                  fuel_type = ?, remark = ?, updated_at = ?
+              WHERE id = ?`,
+        args: [d.vehicle_no, d.vehicle_type, d.engine_power, d.standard_km_per_liter, d.fuel_type, d.remark, now, id],
+      });
+
+      const actor = req.user!;
+      await logActivity({
+        userId: actor.id,
+        username: actor.username,
+        userRole: actor.role,
+        action: 'VEHICLE_PROFILE_UPDATED',
+        entityType: 'vehicle_profile',
+        entityId: id,
+        details: `Updated vehicle setup for ${d.vehicle_no} (${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
+        ipAddress: getClientIp(req),
+      });
+
+      res.json({ id, ...d, updated_at: now });
+    } catch (err) {
+      console.error('Update vehicle profile error:', err);
+      res.status(500).json({ error: 'Failed to update vehicle profile.' });
+    }
+  });
+
+  app.delete('/api/vehicle-profiles/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'Invalid vehicle profile ID.' });
+        return;
+      }
+
+      const db = getDb();
+      const target = await db.execute({
+        sql: `SELECT vehicle_no FROM vehicle_profiles WHERE id = ?`,
+        args: [id],
+      });
+      if (target.rows.length === 0) {
+        res.status(404).json({ error: 'Vehicle profile not found.' });
+        return;
+      }
+
+      const vNo = String(target.rows[0].vehicle_no);
+      await db.execute({ sql: `DELETE FROM vehicle_profiles WHERE id = ?`, args: [id] });
+
+      const actor = req.user!;
+      await logActivity({
+        userId: actor.id,
+        username: actor.username,
+        userRole: actor.role,
+        action: 'VEHICLE_PROFILE_DELETED',
+        entityType: 'vehicle_profile',
+        entityId: id,
+        details: `Deleted vehicle setup profile for ${vNo}.`,
+        ipAddress: getClientIp(req),
+      });
+
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Delete vehicle profile error:', err);
+      res.status(500).json({ error: 'Failed to delete vehicle profile.' });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
   // Optional Sample Fleet Data Loader (Admin Only)
   // ---------------------------------------------------------------------------
   app.post('/api/sample-data', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
@@ -1233,6 +1434,23 @@ export function createApiApp(): Express {
       ];
 
       const now = new Date().toISOString();
+
+      const sampleProfiles = [
+        { vehicle_no: 'YGN-4K/8821', vehicle_type: 'Box Truck', engine_power: '2500 cc', standard_km_per_liter: 10.5, fuel_type: 'Diesel', remark: 'City cargo delivery' },
+        { vehicle_no: 'MDY-7G/3419', vehicle_type: 'Highway Truck', engine_power: '3000 cc', standard_km_per_liter: 10.0, fuel_type: 'Premium Diesel', remark: 'Yangon-Mandalay express' },
+        { vehicle_no: 'YGN-9M/5102', vehicle_type: 'Sedan', engine_power: '1500 cc', standard_km_per_liter: 12.5, fuel_type: '92 Octane', remark: 'Office & sales car' },
+        { vehicle_no: 'NPW-2D/6074', vehicle_type: 'SUV', engine_power: '2400 cc', standard_km_per_liter: 11.0, fuel_type: 'Diesel', remark: 'Inter-city dispatch' },
+      ];
+      for (const p of sampleProfiles) {
+        await db.execute({
+          sql: `INSERT OR IGNORE INTO vehicle_profiles (
+                  vehicle_no, vehicle_type, engine_power, standard_km_per_liter,
+                  fuel_type, remark, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [p.vehicle_no, p.vehicle_type, p.engine_power, p.standard_km_per_liter, p.fuel_type, p.remark, now, now],
+        });
+      }
+
       for (const s of samples) {
         const totalKm = Number((s.end_odo - s.start_odo).toFixed(2));
         const totalLiters = Number((s.total_amount_mmk / s.liter_amount_mmk).toFixed(3));

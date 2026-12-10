@@ -22,6 +22,9 @@ const ACTION_LABELS: Record<string, string> = {
   USER_CREATED: 'User Created',
   USER_UPDATED: 'User Updated',
   USER_DELETED: 'User Deleted',
+  VEHICLE_PROFILE_CREATED: 'Vehicle Setup Created',
+  VEHICLE_PROFILE_UPDATED: 'Vehicle Setup Updated',
+  VEHICLE_PROFILE_DELETED: 'Vehicle Setup Deleted',
   SAMPLE_DATA_LOADED: 'Sample Data Loaded',
 };
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Image as ImageIcon, Save, Trash2, Upload } from 'lucide-react';
-import type { FuelEntry, VehicleSummary } from '../types';
+import { ArrowLeft, Calculator, Car, Image as ImageIcon, Save, Settings2, Trash2, Upload, X } from 'lucide-react';
+import type { FuelEntry, VehicleProfile, VehicleSummary } from '../types';
 import { apiFetch, ApiError, fetchSlipBlobUrl } from '../lib/api';
 import { formatKm, formatLiters, formatMMK, formatRate, prepareSlipImage, todayIsoDate } from '../lib/format';
 
@@ -8,7 +8,9 @@ interface FuelEntryFormViewProps {
   token: string;
   editingEntry: FuelEntry | null;
   vehicles: VehicleSummary[];
+  vehicleProfiles: VehicleProfile[];
   knownShops: string[];
+  onProfilesChanged: () => void;
   onSaved: () => void;
   onCancel: () => void;
 }
@@ -17,7 +19,9 @@ export function FuelEntryFormView({
   token,
   editingEntry,
   vehicles,
+  vehicleProfiles,
   knownShops,
+  onProfilesChanged,
   onSaved,
   onCancel,
 }: FuelEntryFormViewProps) {
@@ -73,11 +77,74 @@ export function FuelEntryFormView({
     };
   }, [editingEntry, token]);
 
+  // Inline quick vehicle setup state inside Consumption Calculator
+  const [quickSetupOpen, setQuickSetupOpen] = useState(false);
+  const [qsType, setQsType] = useState('');
+  const [qsEngine, setQsEngine] = useState('');
+  const [qsStdKmL, setQsStdKmL] = useState('');
+  const [qsSaving, setQsSaving] = useState(false);
+  const [qsError, setQsError] = useState<string | null>(null);
+
+  const normalizedVehicleNo = vehicleNo.trim().toUpperCase();
+
+  const allVehicleSuggestions = useMemo(() => {
+    const set = new Set<string>();
+    for (const v of vehicles) set.add(v.vehicle_no);
+    for (const p of vehicleProfiles) set.add(p.vehicle_no);
+    return Array.from(set).sort();
+  }, [vehicles, vehicleProfiles]);
+
   const matchedVehicle = useMemo(() => {
-    const cleaned = vehicleNo.trim().toUpperCase();
-    if (!cleaned) return null;
-    return vehicles.find((v) => v.vehicle_no === cleaned) ?? null;
-  }, [vehicleNo, vehicles]);
+    if (!normalizedVehicleNo) return null;
+    return vehicles.find((v) => v.vehicle_no === normalizedVehicleNo) ?? null;
+  }, [normalizedVehicleNo, vehicles]);
+
+  const matchedProfile = useMemo(() => {
+    if (!normalizedVehicleNo) return null;
+    return vehicleProfiles.find((p) => p.vehicle_no.toUpperCase() === normalizedVehicleNo) ?? null;
+  }, [normalizedVehicleNo, vehicleProfiles]);
+
+  const handleOpenQuickSetup = () => {
+    setQsError(null);
+    setQsType(matchedProfile?.vehicle_type ?? '');
+    setQsEngine(matchedProfile?.engine_power ?? '');
+    setQsStdKmL(matchedProfile ? String(matchedProfile.standard_km_per_liter) : '');
+    setQuickSetupOpen(true);
+  };
+
+  const handleSaveQuickSetup = async () => {
+    if (!normalizedVehicleNo) {
+      setQsError('Enter a Vehicle No first.');
+      return;
+    }
+    const stdRate = Number(qsStdKmL);
+    if (!qsType.trim() || !qsEngine.trim() || !Number.isFinite(stdRate) || stdRate <= 0) {
+      setQsError('Fill Vehicle Type, Engine Power, and Standard km/L (> 0).');
+      return;
+    }
+    setQsSaving(true);
+    setQsError(null);
+    try {
+      await apiFetch('/api/vehicle-profiles', {
+        method: 'POST',
+        token,
+        body: {
+          vehicle_no: normalizedVehicleNo,
+          vehicle_type: qsType.trim(),
+          engine_power: qsEngine.trim(),
+          standard_km_per_liter: stdRate,
+          fuel_type: matchedProfile?.fuel_type ?? '',
+          remark: matchedProfile?.remark ?? '',
+        },
+      });
+      setQuickSetupOpen(false);
+      onProfilesChanged();
+    } catch (err) {
+      setQsError(err instanceof ApiError ? err.message : 'Failed to save vehicle setup.');
+    } finally {
+      setQsSaving(false);
+    }
+  };
 
   const parsedStart = Number(startOdo);
   const parsedEnd = Number(endOdo);
@@ -92,6 +159,21 @@ export function FuelEntryFormView({
   const calculatedLiters =
     Number.isFinite(parsedRate) && parsedRate > 0 && Number.isFinite(parsedTotal) && parsedTotal > 0
       ? parsedTotal / parsedRate
+      : null;
+
+  const expectedStandardLiters =
+    matchedProfile && totalKm !== null && totalKm > 0 && matchedProfile.standard_km_per_liter > 0
+      ? totalKm / matchedProfile.standard_km_per_liter
+      : null;
+
+  const litersVariance =
+    calculatedLiters !== null && expectedStandardLiters !== null
+      ? calculatedLiters - expectedStandardLiters
+      : null;
+
+  const expectedStandardCost =
+    expectedStandardLiters !== null && Number.isFinite(parsedRate) && parsedRate > 0
+      ? expectedStandardLiters * parsedRate
       : null;
 
   const calculatedEfficiency =
@@ -245,8 +327,8 @@ export function FuelEntryFormView({
                 className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
               />
               <datalist id="known-vehicles-list">
-                {vehicles.map((v) => (
-                  <option key={v.vehicle_no} value={v.vehicle_no} />
+                {allVehicleSuggestions.map((v) => (
+                  <option key={v} value={v} />
                 ))}
               </datalist>
               {matchedVehicle && !isEditing && (
@@ -475,35 +557,208 @@ export function FuelEntryFormView({
           </div>
         </div>
 
-        {/* Right Side: Live Calculation Summary + Slip Attachment */}
+        {/* Right Side: Consumption Calculator + Slip Attachment */}
         <div className="lg:col-span-4 space-y-6">
-          {/* Live Fuel Calculation */}
+          {/* Consumption Calculator */}
           <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Live Consumption Calculation
-            </h2>
-            <div className="space-y-3 text-sm">
-              <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                <span className="text-slate-500">Calculated Liters</span>
-                <span className="font-mono-num font-semibold text-slate-900">
-                  {calculatedLiters !== null ? `${formatLiters(calculatedLiters)} L` : '—'}
-                </span>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-teal-700 shrink-0" />
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Consumption Calculator
+                  </h2>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  သတ်မှတ်နှုန်းဖြင့် ဆီလီတာ တွက်ချက်မှု
+                </p>
               </div>
-              <div className="flex items-center justify-between py-2 border-b border-slate-100">
+              {normalizedVehicleNo && !quickSetupOpen && (
+                <button
+                  type="button"
+                  onClick={handleOpenQuickSetup}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                  <span>{matchedProfile ? 'Edit Setup' : 'Set Up'}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Vehicle Setup Info or Inline Quick Setup */}
+            {quickSetupOpen ? (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-900">
+                    Vehicle Setup — {normalizedVehicleNo}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuickSetupOpen(false)}
+                    className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    aria-label="Close vehicle quick setup"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {qsError && <div className="text-xs text-red-600">{qsError}</div>}
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Vehicle Type · ကားအမျိုးအစား
+                    </label>
+                    <input
+                      type="text"
+                      value={qsType}
+                      onChange={(e) => setQsType(e.target.value)}
+                      placeholder="e.g. SUV, Sedan, Box Truck"
+                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Engine Power
+                      </label>
+                      <input
+                        type="text"
+                        value={qsEngine}
+                        onChange={(e) => setQsEngine(e.target.value)}
+                        placeholder="e.g. 2000 cc"
+                        className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        1 Liter = km
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0.1"
+                        value={qsStdKmL}
+                        onChange={(e) => setQsStdKmL(e.target.value)}
+                        placeholder="e.g. 10"
+                        className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono-num text-slate-900 focus:border-teal-600 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={qsSaving}
+                    onClick={handleSaveQuickSetup}
+                    className="w-full rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+                  >
+                    {qsSaving ? 'Saving Setup...' : 'Save Vehicle Setup'}
+                  </button>
+                </div>
+              </div>
+            ) : matchedProfile ? (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 flex items-center gap-1.5">
+                    <Car className="h-3.5 w-3.5 text-teal-700 shrink-0" />
+                    <span>{matchedProfile.vehicle_type}</span>
+                  </span>
+                  <span className="font-mono-num text-slate-600">{matchedProfile.engine_power}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-slate-600">
+                  <span>Standard Rate (Setup)</span>
+                  <span className="font-mono-num font-semibold text-teal-700">
+                    1 L = {formatRate(matchedProfile.standard_km_per_liter)} km
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3.5 py-3 text-xs text-slate-600 space-y-1.5">
+                <div className="font-medium text-slate-800">
+                  {normalizedVehicleNo
+                    ? `No Vehicle Setup for ${normalizedVehicleNo}`
+                    : 'Enter a Vehicle No to load standard rate'}
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  {normalizedVehicleNo
+                    ? 'Click "Set Up" above or open Vehicle Setup to configure Vehicle Type, Engine Power, and km per 1 Liter.'
+                    : 'Once a configured vehicle is selected, expected fuel liters will calculate automatically from Total KM.'}
+                </p>
+              </div>
+            )}
+
+            {/* Primary Expected Liters Result */}
+            <div className="rounded-lg border border-teal-200 bg-teal-50/50 px-4 py-3">
+              <div className="text-xs text-teal-900">
+                Expected Fuel Liters (Standard) · သတ်မှတ်နှုန်းအရ ဆီလီတာ
+              </div>
+              <div className="mt-1 flex items-baseline justify-between gap-3">
+                <span className="text-xl font-bold font-mono-num text-teal-800">
+                  {expectedStandardLiters !== null
+                    ? `${formatLiters(expectedStandardLiters)} L`
+                    : '—'}
+                </span>
+                {matchedProfile && totalKm !== null && totalKm > 0 && (
+                  <span className="text-[11px] font-mono-num text-teal-700">
+                    {formatKm(totalKm)} km ÷ {formatRate(matchedProfile.standard_km_per_liter)}
+                  </span>
+                )}
+              </div>
+              {expectedStandardCost !== null && (
+                <div className="mt-1 text-[11px] font-mono-num text-teal-700">
+                  Est. Standard Cost: {formatMMK(expectedStandardCost)} MMK
+                </div>
+              )}
+            </div>
+
+            {/* Detailed Comparison Rows */}
+            <div className="space-y-2.5 text-sm">
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
                 <span className="text-slate-500">Total Distance</span>
-                <span className="font-mono-num font-semibold text-slate-900">
+                <span className="font-mono-num font-semibold text-slate-900 whitespace-nowrap">
                   {totalKm !== null && totalKm >= 0 ? `${formatKm(totalKm)} km` : '—'}
                 </span>
               </div>
-              <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                <span className="text-slate-500">Fuel Efficiency</span>
-                <span className="font-mono-num font-semibold text-teal-700">
+
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
+                <span className="text-slate-500">Actual Filled Liters</span>
+                <span className="font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                  {calculatedLiters !== null ? `${formatLiters(calculatedLiters)} L` : '—'}
+                </span>
+              </div>
+
+              {litersVariance !== null && (
+                <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
+                  <span className="text-slate-500">Variance (Actual vs Std)</span>
+                  <span
+                    className={`font-mono-num font-semibold whitespace-nowrap ${
+                      litersVariance > 0.5
+                        ? 'text-red-700'
+                        : litersVariance < -0.5
+                        ? 'text-emerald-700'
+                        : 'text-slate-800'
+                    }`}
+                  >
+                    {litersVariance > 0 ? '+' : ''}
+                    {formatLiters(litersVariance)} L{' '}
+                    <span className="font-sans text-xs font-medium">
+                      {litersVariance > 0.5
+                        ? '(Over)'
+                        : litersVariance < -0.5
+                        ? '(Under)'
+                        : '(On Target)'}
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
+                <span className="text-slate-500">Actual Efficiency</span>
+                <span className="font-mono-num font-semibold text-teal-700 whitespace-nowrap">
                   {calculatedEfficiency !== null ? `${formatRate(calculatedEfficiency)} km/L` : '—'}
                 </span>
               </div>
-              <div className="flex items-center justify-between py-1">
+
+              <div className="flex items-center justify-between gap-3 py-1">
                 <span className="text-slate-500">Cost per Kilometer</span>
-                <span className="font-mono-num font-medium text-slate-700">
+                <span className="font-mono-num font-medium text-slate-700 whitespace-nowrap">
                   {calculatedCostPerKm !== null ? `${formatMMK(calculatedCostPerKm)} MMK/km` : '—'}
                 </span>
               </div>

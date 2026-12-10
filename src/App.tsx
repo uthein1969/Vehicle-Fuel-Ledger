@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Car,
   ClipboardList,
   FilePlus2,
   FileSpreadsheet,
@@ -18,12 +19,14 @@ import type {
   DashboardData,
   FuelEntry,
   FuelFilters,
+  VehicleProfile,
 } from './types';
 import { apiFetch, ApiError, buildFilterQuery, downloadExcelReport } from './lib/api';
 import { LoginView } from './components/LoginView';
 import { DashboardView } from './components/DashboardView';
 import { VehicleDetailView } from './components/VehicleDetailView';
 import { FuelEntryFormView } from './components/FuelEntryFormView';
+import { VehicleSetupView } from './components/VehicleSetupView';
 import { ReportsView } from './components/ReportsView';
 import { UsersView } from './components/UsersView';
 import { LogsView } from './components/LogsView';
@@ -56,6 +59,7 @@ export default function App() {
   // Dashboard / report data & shared filters
   const [filters, setFilters] = useState<FuelFilters>(EMPTY_FILTERS);
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
+  const [vehicleProfiles, setVehicleProfiles] = useState<VehicleProfile[]>([]);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [sampleLoading, setSampleLoading] = useState(false);
@@ -104,11 +108,22 @@ export default function App() {
     }
   }, [token, filters, handleSessionExpired]);
 
+  const fetchVehicleProfiles = useCallback(async () => {
+    if (!token) return;
+    try {
+      const res = await apiFetch<{ profiles: VehicleProfile[] }>('/api/vehicle-profiles', { token });
+      setVehicleProfiles(res.profiles);
+    } catch {
+      // Handled by main auth/dashboard error paths
+    }
+  }, [token]);
+
   useEffect(() => {
     if (token) {
       fetchDashboard();
+      fetchVehicleProfiles();
     }
-  }, [token, fetchDashboard, refreshKey]);
+  }, [token, fetchDashboard, fetchVehicleProfiles, refreshKey]);
 
   const handleAuthenticated = (payload: {
     token: string;
@@ -178,7 +193,13 @@ export default function App() {
 
   const navigateTo = (nextView: AppView) => {
     // Enforce Menu Permission on client as well as backend
-    if (user?.role !== 'admin' && (nextView === 'entry-form' || nextView === 'users' || nextView === 'logs')) {
+    if (
+      user?.role !== 'admin' &&
+      (nextView === 'entry-form' ||
+        nextView === 'vehicle-setup' ||
+        nextView === 'users' ||
+        nextView === 'logs')
+    ) {
       return;
     }
     if (nextView === 'entry-form') {
@@ -225,6 +246,7 @@ export default function App() {
     ? [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'entry-form', label: 'Fuel Data Entry', icon: FilePlus2 },
+        { id: 'vehicle-setup', label: 'Vehicle Setup', icon: Car },
         { id: 'reports', label: 'Reports (A4 / Excel)', icon: FileSpreadsheet },
         { id: 'users', label: 'Users & Permissions', icon: Users },
         { id: 'logs', label: 'Activity Logs', icon: ClipboardList },
@@ -238,6 +260,7 @@ export default function App() {
     dashboard: 'Fleet Dashboard',
     'vehicle-detail': `Fleet Dashboard / ${selectedVehicleNo ?? 'Vehicle'}`,
     'entry-form': editingEntry ? `Fuel Data Entry / Edit #${editingEntry.id}` : 'Fuel Data Entry',
+    'vehicle-setup': 'Vehicle Setup / Standard Consumption Rates',
     reports: 'Reports / A4 Landscape & Excel',
     users: 'Administration / Users & Permissions',
     logs: 'Administration / Activity Logs',
@@ -476,7 +499,9 @@ export default function App() {
               token={token}
               editingEntry={editingEntry}
               vehicles={dashboardData?.vehicles ?? []}
+              vehicleProfiles={vehicleProfiles}
               knownShops={dashboardData?.filterOptions.petrolShops ?? []}
+              onProfilesChanged={() => fetchVehicleProfiles()}
               onSaved={() => {
                 setEditingEntry(null);
                 setRefreshKey((k) => k + 1);
@@ -485,6 +510,17 @@ export default function App() {
               onCancel={() => {
                 setEditingEntry(null);
                 setView('dashboard');
+              }}
+            />
+          )}
+
+          {view === 'vehicle-setup' && isAdmin && (
+            <VehicleSetupView
+              token={token}
+              profiles={vehicleProfiles}
+              knownVehicleNos={dashboardData?.filterOptions.vehicles ?? []}
+              onChanged={() => {
+                fetchVehicleProfiles();
               }}
             />
           )}

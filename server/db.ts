@@ -209,10 +209,25 @@ export async function initDatabase(): Promise<void> {
       )
     `);
 
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS vehicle_profiles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        vehicle_no TEXT NOT NULL UNIQUE,
+        vehicle_type TEXT NOT NULL,
+        engine_power TEXT NOT NULL,
+        standard_km_per_liter REAL NOT NULL,
+        fuel_type TEXT NOT NULL DEFAULT '',
+        remark TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+
     await db.execute(`CREATE INDEX IF NOT EXISTS idx_fuel_vehicle_no ON fuel_entries(vehicle_no)`);
     await db.execute(`CREATE INDEX IF NOT EXISTS idx_fuel_fill_date ON fuel_entries(fill_date DESC)`);
     await db.execute(`CREATE INDEX IF NOT EXISTS idx_logs_created_at ON activity_logs(created_at DESC)`);
     await db.execute(`CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)`);
+    await db.execute(`CREATE INDEX IF NOT EXISTS idx_vehicle_profiles_no ON vehicle_profiles(vehicle_no)`);
   })().catch((err) => {
     initPromise = null;
     throw err;

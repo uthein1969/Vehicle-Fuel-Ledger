@@ -175,3 +175,55 @@ export function validatePasswordStrength(password: unknown): string | null {
   if (password.length < 6 || password.length > 128) return null;
   return password;
 }
+
+export interface ValidatedVehicleProfileInput {
+  vehicle_no: string;
+  vehicle_type: string;
+  engine_power: string;
+  standard_km_per_liter: number;
+  fuel_type: string;
+  remark: string;
+}
+
+export function validateVehicleProfilePayload(
+  body: Record<string, unknown>
+): { ok: true; data: ValidatedVehicleProfileInput } | { ok: false; error: string } {
+  const vehicleNo = typeof body.vehicle_no === 'string' ? body.vehicle_no.trim().toUpperCase() : '';
+  const vehicleType = typeof body.vehicle_type === 'string' ? body.vehicle_type.trim() : '';
+  const enginePower = typeof body.engine_power === 'string' ? body.engine_power.trim() : '';
+  const fuelType = typeof body.fuel_type === 'string' ? body.fuel_type.trim() : '';
+  const remark = typeof body.remark === 'string' ? body.remark.trim() : '';
+  const standardKmPerLiter = Number(body.standard_km_per_liter);
+
+  if (!vehicleNo || vehicleNo.length > 40) {
+    return { ok: false, error: 'Vehicle No is required (max 40 characters).' };
+  }
+  if (!vehicleType || vehicleType.length > 60) {
+    return { ok: false, error: 'Vehicle Type is required (max 60 characters).' };
+  }
+  if (!enginePower || enginePower.length > 40) {
+    return { ok: false, error: 'Engine Power is required (max 40 characters).' };
+  }
+  if (!Number.isFinite(standardKmPerLiter) || standardKmPerLiter <= 0 || standardKmPerLiter > 200) {
+    return { ok: false, error: 'Standard km per Liter must be a valid number greater than 0 (max 200).' };
+  }
+  if (fuelType.length > 40) {
+    return { ok: false, error: 'Fuel Type cannot exceed 40 characters.' };
+  }
+  if (remark.length > 300) {
+    return { ok: false, error: 'Remark cannot exceed 300 characters.' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      vehicle_no: vehicleNo,
+      vehicle_type: vehicleType,
+      engine_power: enginePower,
+      standard_km_per_liter: Number(standardKmPerLiter.toFixed(2)),
+      fuel_type: fuelType,
+      remark,
+    },
+  };
+}
+
