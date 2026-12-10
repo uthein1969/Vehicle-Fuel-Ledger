@@ -7,15 +7,113 @@ let client: Client | null = null;
 let databaseMode: 'turso' | 'local-libsql' = 'local-libsql';
 let initPromise: Promise<void> | null = null;
 
+const URL_ENV_KEYS = [
+  'TURSO_DATABASE_URL',
+  'TURSO_URL',
+  'TURSO_DB_URL',
+  'LIBSQL_URL',
+  'LIBSQL_DATABASE_URL',
+  'DATABASE_URL',
+  'DB_URL',
+  'VITE_TURSO_DATABASE_URL',
+  'VITE_TURSO_URL',
+] as const;
+
+const TOKEN_ENV_KEYS = [
+  'TURSO_AUTH_TOKEN',
+  'TURSO_TOKEN',
+  'TURSO_KEY',
+  'TURSO_API_KEY',
+  'TURSO_DB_TOKEN',
+  'TURSO_SECRET',
+  'LIBSQL_AUTH_TOKEN',
+  'LIBSQL_TOKEN',
+  'DATABASE_AUTH_TOKEN',
+  'DATABASE_TOKEN',
+  'DB_AUTH_TOKEN',
+  'DB_TOKEN',
+  'DB_KEY',
+  'VITE_TURSO_AUTH_TOKEN',
+  'VITE_TURSO_TOKEN',
+  'VITE_TURSO_KEY',
+] as const;
+
+function cleanEnv(value: string | undefined): string {
+  if (!value) return '';
+  return value.trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
+function resolveTursoConfig(): {
+  url: string;
+  authToken: string;
+  matchedUrlKey: string | null;
+  matchedTokenKey: string | null;
+} {
+  let url = '';
+  let matchedUrlKey: string | null = null;
+
+  for (const key of URL_ENV_KEYS) {
+    const val = cleanEnv(process.env[key]);
+    if (val) {
+      url = val;
+      matchedUrlKey = key;
+      break;
+    }
+  }
+
+  // Fallback: detect any custom env var whose value is explicitly a libsql:// URL
+  if (!url) {
+    for (const [key, rawVal] of Object.entries(process.env)) {
+      const val = cleanEnv(rawVal);
+      if (val.startsWith('libsql://')) {
+        url = val;
+        matchedUrlKey = key;
+        break;
+      }
+    }
+  }
+
+  let authToken = '';
+  let matchedTokenKey: string | null = null;
+
+  for (const key of TOKEN_ENV_KEYS) {
+    const val = cleanEnv(process.env[key]);
+    if (val) {
+      authToken = val;
+      matchedTokenKey = key;
+      break;
+    }
+  }
+
+  return { url, authToken, matchedUrlKey, matchedTokenKey };
+}
+
 export function getDbMode(): 'turso' | 'local-libsql' {
   return databaseMode;
+}
+
+export function isVercelWithoutTurso(): boolean {
+  const { url } = resolveTursoConfig();
+  return Boolean(process.env.VERCEL && !url);
+}
+
+export function getDbDiagnostics(): {
+  hasUrl: boolean;
+  hasToken: boolean;
+  isVercel: boolean;
+} {
+  const cfg = resolveTursoConfig();
+  return {
+    hasUrl: Boolean(cfg.url),
+    hasToken: Boolean(cfg.authToken),
+    isVercel: Boolean(process.env.VERCEL),
+  };
 }
 
 export function getDb(): Client {
   if (client) return client;
 
-  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
-  const tursoAuthToken = process.env.TURSO_AUTH_TOKEN?.trim();
+  const { url: tursoUrl, authToken: tursoAuthToken } = resolveTursoConfig();
 
   if (tursoUrl) {
     databaseMode = 'turso';

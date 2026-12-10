@@ -87,8 +87,8 @@ export function DashboardView({
     <div className="space-y-6">
       {/* Filter Toolbar */}
       <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-          <div className="lg:col-span-2 relative">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          <div className="sm:col-span-2 md:col-span-3 xl:col-span-2 relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"

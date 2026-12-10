@@ -148,6 +148,19 @@ export function LoginView({ authStatus, onAuthenticated }: LoginViewProps) {
             </p>
           </div>
 
+          {authStatus.isVercelWithoutTurso && (
+            <div
+              role="status"
+              className="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900"
+            >
+              <strong>Turso Database not detected in Production:</strong> Open your Vercel{' '}
+              <strong>Project → Settings → Environment Variables</strong>, add{' '}
+              <code className="font-mono-num font-semibold">TURSO_DATABASE_URL</code> and{' '}
+              <code className="font-mono-num font-semibold">TURSO_AUTH_TOKEN</code> with{' '}
+              <strong>Production</strong> checked, then <strong>Redeploy</strong>.
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"

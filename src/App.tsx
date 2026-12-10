@@ -394,6 +394,19 @@ export default function App() {
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-[1440px] w-full mx-auto">
+          {authStatus.isVercelWithoutTurso && (
+            <div
+              role="status"
+              className="no-print mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            >
+              <strong>Turso Database not connected on Vercel:</strong> Add{' '}
+              <code className="font-mono-num font-semibold">TURSO_DATABASE_URL</code> and{' '}
+              <code className="font-mono-num font-semibold">TURSO_AUTH_TOKEN</code> in Vercel
+              Project Settings → Environment Variables, then click <strong>Redeploy</strong>. Temporary
+              local storage on Vercel resets between requests.
+            </div>
+          )}
+
           {globalError && (
             <div
               role="alert"

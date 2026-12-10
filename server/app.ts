@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express, { type Express, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDb, getDbMode, initDatabase } from './db.ts';
+import { getDb, getDbMode, initDatabase, isVercelWithoutTurso } from './db.ts';
 import {
   createSession,
   deleteSessionByHash,
@@ -208,6 +208,7 @@ export function createApiApp(): Express {
         needsAdminSetup: adminCount === 0 && !hasEnvAdminPasscode,
         hasEnvAdminPasscode,
         dbMode: getDbMode(),
+        isVercelWithoutTurso: isVercelWithoutTurso(),
       });
     } catch (err) {
       console.error('Auth status error:', err);
@@ -459,6 +460,7 @@ export function createApiApp(): Express {
     res.json({
       user: req.user,
       dbMode: getDbMode(),
+      isVercelWithoutTurso: isVercelWithoutTurso(),
     });
   });
 

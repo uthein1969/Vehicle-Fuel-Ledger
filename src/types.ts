@@ -11,6 +11,7 @@ export interface AuthStatus {
   needsAdminSetup: boolean;
   hasEnvAdminPasscode: boolean;
   dbMode: 'turso' | 'local-libsql';
+  isVercelWithoutTurso?: boolean;
 }
 
 export interface FuelEntry {
