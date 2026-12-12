@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { FileSpreadsheet, Printer, X } from 'lucide-react';
 import type { AuthUser, DashboardData, FuelFilters } from '../types';
 import { apiFetch, downloadExcelReport } from '../lib/api';
-import { formatKm, formatLiters, formatMMK, formatRate, todayIsoDate } from '../lib/format';
+import { formatDateDMY, formatKm, formatLiters, formatMMK, formatRate, todayIsoDate } from '../lib/format';
+import { DateInputDMY } from './DateInputDMY';
 
 interface ReportsViewProps {
   data: DashboardData | null;
@@ -49,7 +50,9 @@ export function ReportsView({
     const scopeParts: string[] = [reportOptionLabel];
     if (filters.vehicleNo) scopeParts.push(`Vehicle ${filters.vehicleNo}`);
     if (filters.startDate || filters.endDate) {
-      scopeParts.push(`${filters.startDate || 'Start'} to ${filters.endDate || 'Present'}`);
+      scopeParts.push(
+        `${filters.startDate ? formatDateDMY(filters.startDate) : 'Start'} to ${filters.endDate ? formatDateDMY(filters.endDate) : 'Present'}`
+      );
     }
     if (filters.petrolShop) scopeParts.push(`Shop: ${filters.petrolShop}`);
     const scope = scopeParts.join(', ');
@@ -81,7 +84,7 @@ export function ReportsView({
   const filterScopeText = [
     filters.vehicleNo ? `Vehicle: ${filters.vehicleNo}` : 'Vehicle: All Fleet',
     filters.startDate || filters.endDate
-      ? `Period: ${filters.startDate || 'Beginning'} to ${filters.endDate || todayIsoDate()}`
+      ? `Period: ${filters.startDate ? formatDateDMY(filters.startDate) : 'Beginning'} to ${formatDateDMY(filters.endDate || todayIsoDate())}`
       : 'Period: All Dates',
     filters.petrolShop ? `Station: ${filters.petrolShop}` : null,
   ]
@@ -215,20 +218,18 @@ export function ReportsView({
             ))}
           </select>
 
-          <input
-            type="date"
+          <DateInputDMY
             value={filters.startDate}
-            onChange={(e) => onChangeFilters({ ...filters, startDate: e.target.value })}
-            aria-label="Report start date"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono-num text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+            onChange={(next) => onChangeFilters({ ...filters, startDate: next })}
+            ariaLabel="Report start date"
+            placeholder="DD/MM/YYYY"
           />
 
-          <input
-            type="date"
+          <DateInputDMY
             value={filters.endDate}
-            onChange={(e) => onChangeFilters({ ...filters, endDate: e.target.value })}
-            aria-label="Report end date"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono-num text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+            onChange={(next) => onChangeFilters({ ...filters, endDate: next })}
+            ariaLabel="Report end date"
+            placeholder="DD/MM/YYYY"
           />
 
           <div className="flex items-center justify-end">
@@ -268,7 +269,7 @@ export function ReportsView({
             <p className="mt-1 text-xs text-slate-600">{filterScopeText}</p>
           </div>
           <div className="text-right text-xs text-slate-600 space-y-0.5 font-mono-num">
-            <div>Print Date: {todayIsoDate()}</div>
+            <div>Print Date: {formatDateDMY(todayIsoDate())}</div>
             <div>Prepared By: {user.full_name}</div>
             <div>Records: {entries.length} entries · {vehicles.length} vehicles</div>
           </div>
@@ -360,8 +361,8 @@ export function ReportsView({
                         <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono-num">
                           {formatMMK(v.cost_per_km_mmk)}
                         </td>
-                        <td className="border border-slate-300 px-2.5 py-1.5 font-mono-num">
-                          {v.last_fill_date}
+                        <td className="border border-slate-300 px-2.5 py-1.5 font-mono-num whitespace-nowrap">
+                          {formatDateDMY(v.last_fill_date)}
                         </td>
                       </tr>
                     ))}
@@ -440,7 +441,7 @@ export function ReportsView({
                             {idx + 1}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 font-mono-num whitespace-nowrap">
-                            {e.fill_date}
+                            {formatDateDMY(e.fill_date)}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 font-semibold whitespace-nowrap">
                             {e.vehicle_no}

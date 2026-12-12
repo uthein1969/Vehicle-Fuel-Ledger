@@ -50,6 +50,14 @@ export function todayIsoDate(): string {
   return `${y}-${m}-${d}`;
 }
 
+export function formatDateDMY(value: string): string {
+  if (!value) return '-';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (!match) return value;
+  const [, year, month, day] = match;
+  return `${day}/${month}/${year}`;
+}
+
 /**
  * Compresses large camera photos into crisp JPEG (<= 1600px max dimension) so thermal fuel slips
  * remain legible while staying comfortably under the 3MB upload ceiling.

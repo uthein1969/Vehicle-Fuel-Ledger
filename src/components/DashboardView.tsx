@@ -21,6 +21,7 @@ import {
 } from 'recharts';
 import type { AuthUser, DashboardData, FuelEntry, FuelFilters } from '../types';
 import { formatKm, formatLiters, formatMMK, formatRate } from '../lib/format';
+import { DateInputDMY } from './DateInputDMY';
 
 interface DashboardViewProps {
   data: DashboardData | null;
@@ -127,21 +128,20 @@ export function DashboardView({
             ))}
           </select>
 
-          <input
-            type="date"
+          <DateInputDMY
             value={filters.startDate}
-            onChange={(e) => onChangeFilters({ ...filters, startDate: e.target.value })}
-            aria-label="From date"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono-num text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+            onChange={(next) => onChangeFilters({ ...filters, startDate: next })}
+            ariaLabel="From date"
+            placeholder="DD/MM/YYYY"
           />
 
           <div className="flex items-center gap-2">
-            <input
-              type="date"
+            <DateInputDMY
               value={filters.endDate}
-              onChange={(e) => onChangeFilters({ ...filters, endDate: e.target.value })}
-              aria-label="To date"
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono-num text-slate-900 focus:border-teal-600 focus:bg-white focus:outline-none"
+              onChange={(next) => onChangeFilters({ ...filters, endDate: next })}
+              ariaLabel="To date"
+              placeholder="DD/MM/YYYY"
+              className="w-full"
             />
             {hasFilters && (
               <button

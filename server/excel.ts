@@ -262,6 +262,14 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   </cellXfs>
 </styleSheet>`;
 
+function formatDateDMY(value: string): string {
+  if (!value) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (!match) return value;
+  const [, year, month, day] = match;
+  return `${day}/${month}/${year}`;
+}
+
 export async function generateFuelReportWorkbook(params: {
   entries: ExportFuelEntry[];
   summaries: ExportVehicleSummary[];
@@ -272,11 +280,12 @@ export async function generateFuelReportWorkbook(params: {
   const reportType: ReportType = params.reportType ?? 'all';
   const filterParts: string[] = [];
   if (params.filters.vehicleNo) filterParts.push(`Vehicle: ${params.filters.vehicleNo}`);
-  if (params.filters.startDate) filterParts.push(`From: ${params.filters.startDate}`);
-  if (params.filters.endDate) filterParts.push(`To: ${params.filters.endDate}`);
+  if (params.filters.startDate) filterParts.push(`From: ${formatDateDMY(params.filters.startDate)}`);
+  if (params.filters.endDate) filterParts.push(`To: ${formatDateDMY(params.filters.endDate)}`);
   if (params.filters.petrolShop) filterParts.push(`Shop: ${params.filters.petrolShop}`);
   const filterLine = filterParts.length > 0 ? filterParts.join(' | ') : 'All Vehicles & Dates';
-  const generatedStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  const nowIso = new Date().toISOString();
+  const generatedStamp = `${formatDateDMY(nowIso.slice(0, 10))} ${nowIso.slice(11, 16)}`;
 
   // Sheet 1: Vehicle Summary
   const summaryRows: { height?: number; cells: CellSpec[] }[] = [
@@ -329,7 +338,7 @@ export async function generateFuelReportWorkbook(params: {
         { type: 'num', value: Math.round(v.total_amount_mmk), style: 5 },
         { type: 'num', value: Number(v.avg_km_per_liter.toFixed(2)), style: 7 },
         { type: 'num', value: Math.round(v.cost_per_km_mmk), style: 5 },
-        { type: 'str', value: v.last_fill_date, style: 4 },
+        { type: 'str', value: formatDateDMY(v.last_fill_date), style: 4 },
       ],
     });
   }
@@ -405,7 +414,7 @@ export async function generateFuelReportWorkbook(params: {
     detailRows.push({
       cells: [
         { type: 'num', value: idx + 1, style: 5 },
-        { type: 'str', value: e.fill_date, style: 4 },
+        { type: 'str', value: formatDateDMY(e.fill_date), style: 4 },
         { type: 'str', value: e.vehicle_no, style: 4 },
         { type: 'str', value: e.slip_no, style: 4 },
         { type: 'num', value: Number(e.start_odo.toFixed(1)), style: 6 },
