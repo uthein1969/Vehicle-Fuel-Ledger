@@ -255,6 +255,8 @@ export async function initDatabase(): Promise<void> {
         slip_filename TEXT,
         slip_mime TEXT,
         slip_data_b64 TEXT,
+        entry_mode TEXT NOT NULL DEFAULT 'odometer',
+        trip_logs_json TEXT NOT NULL DEFAULT '[]',
         created_by_id INTEGER,
         created_by_name TEXT NOT NULL,
         created_at TEXT NOT NULL,
@@ -281,6 +283,7 @@ export async function initDatabase(): Promise<void> {
       CREATE TABLE IF NOT EXISTS vehicle_profiles (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         vehicle_no TEXT NOT NULL UNIQUE,
+        vehicle_category TEXT NOT NULL DEFAULT 'Office',
         vehicle_type TEXT NOT NULL,
         engine_power TEXT NOT NULL,
         standard_km_per_liter REAL NOT NULL,
@@ -290,6 +293,34 @@ export async function initDatabase(): Promise<void> {
         updated_at TEXT NOT NULL
       )
     `);
+
+    // Safe additive migrations for existing Turso / libSQL databases
+    const fuelColsRes = await db.execute(`PRAGMA table_info(fuel_entries)`);
+    const fuelCols = new Set(fuelColsRes.rows.map((r) => String(r.name)));
+    if (!fuelCols.has('entry_mode')) {
+      try {
+        await db.execute(`ALTER TABLE fuel_entries ADD COLUMN entry_mode TEXT NOT NULL DEFAULT 'odometer'`);
+      } catch {
+        // Ignore duplicate column race across concurrent serverless starts
+      }
+    }
+    if (!fuelCols.has('trip_logs_json')) {
+      try {
+        await db.execute(`ALTER TABLE fuel_entries ADD COLUMN trip_logs_json TEXT NOT NULL DEFAULT '[]'`);
+      } catch {
+        // Ignore duplicate column race
+      }
+    }
+
+    const profileColsRes = await db.execute(`PRAGMA table_info(vehicle_profiles)`);
+    const profileCols = new Set(profileColsRes.rows.map((r) => String(r.name)));
+    if (!profileCols.has('vehicle_category')) {
+      try {
+        await db.execute(`ALTER TABLE vehicle_profiles ADD COLUMN vehicle_category TEXT NOT NULL DEFAULT 'Office'`);
+      } catch {
+        // Ignore duplicate column race
+      }
+    }
 
     await db.execute(`CREATE INDEX IF NOT EXISTS idx_fuel_vehicle_no ON fuel_entries(vehicle_no)`);
     await db.execute(`CREATE INDEX IF NOT EXISTS idx_fuel_fill_date ON fuel_entries(fill_date DESC)`);

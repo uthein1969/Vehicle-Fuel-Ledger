@@ -26,11 +26,14 @@ import {
   type ReportType,
 } from './excel.ts';
 import {
+  normalizeVehicleCategory,
   validateFuelEntryPayload,
   validatePasswordStrength,
   validateSlipImage,
   validateUsername,
   validateVehicleProfilePayload,
+  type DailyTripLog,
+  type EntryMode,
 } from './validation.ts';
 
 interface FuelFilterParams {
@@ -94,9 +97,42 @@ function buildWhereClause(filters: FuelFilterParams): { whereSql: string; args: 
   };
 }
 
+function parseTripLogsJson(raw: unknown): DailyTripLog[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: DailyTripLog[] = [];
+    for (const item of parsed) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof (item as Record<string, unknown>).date === 'string' &&
+        Number.isFinite(Number((item as Record<string, unknown>).km))
+      ) {
+        out.push({
+          date: String((item as Record<string, unknown>).date),
+          km: Number((item as Record<string, unknown>).km),
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function mapFuelRow(
   row: Record<string, unknown>
-): ExportFuelEntry & { slip_filename: string | null; created_at: string; updated_at: string } {
+): ExportFuelEntry & {
+  slip_filename: string | null;
+  entry_mode: EntryMode;
+  trip_logs: DailyTripLog[];
+  created_at: string;
+  updated_at: string;
+} {
+  const entryMode: EntryMode = String(row.entry_mode ?? '') === 'daily_trips' ? 'daily_trips' : 'odometer';
+  const tripLogs = parseTripLogsJson(row.trip_logs_json);
   return {
     id: Number(row.id),
     vehicle_no: String(row.vehicle_no),
@@ -113,6 +149,8 @@ function mapFuelRow(
     remark: String(row.remark ?? ''),
     has_slip: Number(row.has_slip ?? 0),
     slip_filename: row.slip_filename ? String(row.slip_filename) : null,
+    entry_mode: entryMode,
+    trip_logs: tripLogs,
     created_by_name: String(row.created_by_name ?? ''),
     created_at: String(row.created_at ?? ''),
     updated_at: String(row.updated_at ?? ''),
@@ -482,8 +520,8 @@ export function createApiApp(): Express {
       const entriesRes = await db.execute({
         sql: `SELECT id, vehicle_no, slip_no, fill_date, start_odo, end_odo, total_km,
                      liter_amount_mmk, total_amount_mmk, total_liters, petrol_shop,
-                     location, remark, has_slip, slip_filename, created_by_name,
-                     created_at, updated_at
+                     location, remark, has_slip, slip_filename, entry_mode, trip_logs_json,
+                     created_by_name, created_at, updated_at
               FROM fuel_entries
               ${whereSql}
               ORDER BY fill_date DESC, id DESC`,
@@ -568,8 +606,8 @@ export function createApiApp(): Express {
       const entriesRes = await db.execute({
         sql: `SELECT id, vehicle_no, slip_no, fill_date, start_odo, end_odo, total_km,
                      liter_amount_mmk, total_amount_mmk, total_liters, petrol_shop,
-                     location, remark, has_slip, slip_filename, created_by_name,
-                     created_at, updated_at
+                     location, remark, has_slip, slip_filename, entry_mode, trip_logs_json,
+                     created_by_name, created_at, updated_at
               FROM fuel_entries
               WHERE vehicle_no = ?
               ORDER BY fill_date DESC, id DESC`,
@@ -673,8 +711,9 @@ export function createApiApp(): Express {
                 vehicle_no, slip_no, fill_date, start_odo, end_odo, total_km,
                 liter_amount_mmk, total_amount_mmk, total_liters, petrol_shop,
                 location, remark, has_slip, slip_filename, slip_mime, slip_data_b64,
+                entry_mode, trip_logs_json,
                 created_by_id, created_by_name, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           d.vehicle_no,
           d.slip_no,
@@ -692,6 +731,8 @@ export function createApiApp(): Express {
           slipFilename,
           slipMime,
           slipB64,
+          d.entry_mode,
+          d.trip_logs_json,
           actor.id,
           actor.full_name,
           now,
@@ -708,7 +749,7 @@ export function createApiApp(): Express {
         action: 'ENTRY_CREATED',
         entityType: 'fuel_entry',
         entityId: entryId,
-        details: `Added fuel entry for ${d.vehicle_no} (Slip: ${d.slip_no}, ${d.total_km} km, ${d.total_liters.toFixed(2)} L, ${Math.round(d.total_amount_mmk).toLocaleString()} MMK${hasSlip ? ', Slip Attached' : ''}).`,
+        details: `Added fuel entry for ${d.vehicle_no} (Slip: ${d.slip_no}, ${d.total_km} km${d.entry_mode === 'daily_trips' ? ` across ${d.trip_logs.length} trips` : ''}, ${d.total_liters.toFixed(2)} L, ${Math.round(d.total_amount_mmk).toLocaleString()} MMK${hasSlip ? ', Slip Attached' : ''}).`,
         ipAddress: getClientIp(req),
       });
 
@@ -782,6 +823,7 @@ export function createApiApp(): Express {
                   total_km = ?, liter_amount_mmk = ?, total_amount_mmk = ?, total_liters = ?,
                   petrol_shop = ?, location = ?, remark = ?,
                   has_slip = ?, slip_filename = ?, slip_mime = ?, slip_data_b64 = ?,
+                  entry_mode = ?, trip_logs_json = ?,
                   updated_at = ?
               WHERE id = ?`,
         args: [
@@ -801,6 +843,8 @@ export function createApiApp(): Express {
           slipFilename,
           slipMime,
           slipB64,
+          d.entry_mode,
+          d.trip_logs_json,
           now,
           id,
         ],
@@ -877,8 +921,8 @@ export function createApiApp(): Express {
       const entriesRes = await db.execute({
         sql: `SELECT id, vehicle_no, slip_no, fill_date, start_odo, end_odo, total_km,
                      liter_amount_mmk, total_amount_mmk, total_liters, petrol_shop,
-                     location, remark, has_slip, slip_filename, created_by_name,
-                     created_at, updated_at
+                     location, remark, has_slip, slip_filename, entry_mode, trip_logs_json,
+                     created_by_name, created_at, updated_at
               FROM fuel_entries
               ${whereSql}
               ORDER BY fill_date DESC, id DESC`,
@@ -1238,7 +1282,7 @@ export function createApiApp(): Express {
     try {
       const db = getDb();
       const result = await db.execute(`
-        SELECT id, vehicle_no, vehicle_type, engine_power, standard_km_per_liter,
+        SELECT id, vehicle_no, vehicle_category, vehicle_type, engine_power, standard_km_per_liter,
                fuel_type, remark, created_at, updated_at
         FROM vehicle_profiles
         ORDER BY vehicle_no ASC
@@ -1247,6 +1291,7 @@ export function createApiApp(): Express {
         profiles: result.rows.map((r) => ({
           id: Number(r.id),
           vehicle_no: String(r.vehicle_no),
+          vehicle_category: normalizeVehicleCategory(r.vehicle_category),
           vehicle_type: String(r.vehicle_type),
           engine_power: String(r.engine_power),
           standard_km_per_liter: Number(r.standard_km_per_liter),
@@ -1284,10 +1329,19 @@ export function createApiApp(): Express {
         const existingId = Number(existing.rows[0].id);
         await db.execute({
           sql: `UPDATE vehicle_profiles
-                SET vehicle_type = ?, engine_power = ?, standard_km_per_liter = ?,
+                SET vehicle_category = ?, vehicle_type = ?, engine_power = ?, standard_km_per_liter = ?,
                     fuel_type = ?, remark = ?, updated_at = ?
                 WHERE id = ?`,
-          args: [d.vehicle_type, d.engine_power, d.standard_km_per_liter, d.fuel_type, d.remark, now, existingId],
+          args: [
+            d.vehicle_category,
+            d.vehicle_type,
+            d.engine_power,
+            d.standard_km_per_liter,
+            d.fuel_type,
+            d.remark,
+            now,
+            existingId,
+          ],
         });
 
         await logActivity({
@@ -1297,7 +1351,7 @@ export function createApiApp(): Express {
           action: 'VEHICLE_PROFILE_UPDATED',
           entityType: 'vehicle_profile',
           entityId: existingId,
-          details: `Updated vehicle setup for ${d.vehicle_no} (${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
+          details: `Updated vehicle setup for ${d.vehicle_no} (${d.vehicle_category}, ${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
           ipAddress: getClientIp(req),
         });
 
@@ -1307,10 +1361,20 @@ export function createApiApp(): Express {
 
       const ins = await db.execute({
         sql: `INSERT INTO vehicle_profiles (
-                vehicle_no, vehicle_type, engine_power, standard_km_per_liter,
+                vehicle_no, vehicle_category, vehicle_type, engine_power, standard_km_per_liter,
                 fuel_type, remark, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [d.vehicle_no, d.vehicle_type, d.engine_power, d.standard_km_per_liter, d.fuel_type, d.remark, now, now],
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          d.vehicle_no,
+          d.vehicle_category,
+          d.vehicle_type,
+          d.engine_power,
+          d.standard_km_per_liter,
+          d.fuel_type,
+          d.remark,
+          now,
+          now,
+        ],
       });
 
       const id = Number(ins.lastInsertRowid);
@@ -1321,7 +1385,7 @@ export function createApiApp(): Express {
         action: 'VEHICLE_PROFILE_CREATED',
         entityType: 'vehicle_profile',
         entityId: id,
-        details: `Created vehicle setup for ${d.vehicle_no} (${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
+        details: `Created vehicle setup for ${d.vehicle_no} (${d.vehicle_category}, ${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
         ipAddress: getClientIp(req),
       });
 
@@ -1366,10 +1430,20 @@ export function createApiApp(): Express {
       const now = new Date().toISOString();
       await db.execute({
         sql: `UPDATE vehicle_profiles
-              SET vehicle_no = ?, vehicle_type = ?, engine_power = ?, standard_km_per_liter = ?,
+              SET vehicle_no = ?, vehicle_category = ?, vehicle_type = ?, engine_power = ?, standard_km_per_liter = ?,
                   fuel_type = ?, remark = ?, updated_at = ?
               WHERE id = ?`,
-        args: [d.vehicle_no, d.vehicle_type, d.engine_power, d.standard_km_per_liter, d.fuel_type, d.remark, now, id],
+        args: [
+          d.vehicle_no,
+          d.vehicle_category,
+          d.vehicle_type,
+          d.engine_power,
+          d.standard_km_per_liter,
+          d.fuel_type,
+          d.remark,
+          now,
+          id,
+        ],
       });
 
       const actor = req.user!;
@@ -1380,7 +1454,7 @@ export function createApiApp(): Express {
         action: 'VEHICLE_PROFILE_UPDATED',
         entityType: 'vehicle_profile',
         entityId: id,
-        details: `Updated vehicle setup for ${d.vehicle_no} (${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
+        details: `Updated vehicle setup for ${d.vehicle_no} (${d.vehicle_category}, ${d.vehicle_type}, ${d.engine_power}, ${d.standard_km_per_liter} km/L).`,
         ipAddress: getClientIp(req),
       });
 

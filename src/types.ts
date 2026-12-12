@@ -14,6 +14,14 @@ export interface AuthStatus {
   isVercelWithoutTurso?: boolean;
 }
 
+export type VehicleCategory = 'Office' | 'Rental' | 'Staff';
+export type EntryMode = 'odometer' | 'daily_trips';
+
+export interface DailyTripLog {
+  date: string;
+  km: number;
+}
+
 export interface FuelEntry {
   id: number;
   vehicle_no: string;
@@ -30,6 +38,8 @@ export interface FuelEntry {
   remark: string;
   has_slip: number;
   slip_filename: string | null;
+  entry_mode: EntryMode;
+  trip_logs: DailyTripLog[];
   created_by_name: string;
   created_at: string;
   updated_at: string;
@@ -115,6 +125,7 @@ export interface ActivityLog {
 export interface VehicleProfile {
   id: number;
   vehicle_no: string;
+  vehicle_category: VehicleCategory;
   vehicle_type: string;
   engine_power: string;
   standard_km_per_liter: number;

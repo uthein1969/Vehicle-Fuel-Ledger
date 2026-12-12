@@ -4,6 +4,14 @@ export interface ValidatedSlip {
   base64: string;
 }
 
+export type VehicleCategory = 'Office' | 'Rental' | 'Staff';
+export type EntryMode = 'odometer' | 'daily_trips';
+
+export interface DailyTripLog {
+  date: string;
+  km: number;
+}
+
 export interface ValidatedFuelEntryInput {
   vehicle_no: string;
   slip_no: string;
@@ -17,6 +25,9 @@ export interface ValidatedFuelEntryInput {
   petrol_shop: string;
   location: string;
   remark: string;
+  entry_mode: EntryMode;
+  trip_logs: DailyTripLog[];
+  trip_logs_json: string;
 }
 
 const MAX_SLIP_BYTES = 3 * 1024 * 1024; // 3MB decoded max
@@ -102,8 +113,12 @@ export function validateFuelEntryPayload(
   const location = typeof body.location === 'string' ? body.location.trim() : '';
   const remark = typeof body.remark === 'string' ? body.remark.trim() : '';
 
-  const startOdo = Number(body.start_odo);
-  const endOdo = Number(body.end_odo);
+  const rawMode = typeof body.entry_mode === 'string' ? body.entry_mode.trim() : 'odometer';
+  if (rawMode !== 'odometer' && rawMode !== 'daily_trips') {
+    return { ok: false, error: 'Invalid fuel entry mode.' };
+  }
+  const entryMode: EntryMode = rawMode;
+
   const literAmountMmk = Number(body.liter_amount_mmk);
   const totalAmountMmk = Number(body.total_amount_mmk);
   const hasExplicitLiters = body.total_liters !== undefined && body.total_liters !== null && body.total_liters !== '';
@@ -118,15 +133,49 @@ export function validateFuelEntryPayload(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fillDate)) {
     return { ok: false, error: 'Fill Date must be in YYYY-MM-DD format.' };
   }
-  if (!Number.isFinite(startOdo) || startOdo < 0 || startOdo > 9_999_999) {
-    return { ok: false, error: 'Start ODO Meter must be a valid non-negative number.' };
+
+  let startOdo = 0;
+  let endOdo = 0;
+  let totalKm = 0;
+  const validatedTrips: DailyTripLog[] = [];
+
+  if (entryMode === 'odometer') {
+    startOdo = Number(body.start_odo);
+    endOdo = Number(body.end_odo);
+    if (!Number.isFinite(startOdo) || startOdo < 0 || startOdo > 9_999_999) {
+      return { ok: false, error: 'Start ODO Meter must be a valid non-negative number.' };
+    }
+    if (!Number.isFinite(endOdo) || endOdo < 0 || endOdo > 9_999_999) {
+      return { ok: false, error: 'End ODO Meter must be a valid non-negative number.' };
+    }
+    if (endOdo < startOdo) {
+      return { ok: false, error: 'End ODO Meter must be greater than or equal to Start ODO Meter.' };
+    }
+    totalKm = Number((endOdo - startOdo).toFixed(2));
+  } else {
+    const rawTrips = body.trip_logs;
+    if (!Array.isArray(rawTrips) || rawTrips.length === 0) {
+      return { ok: false, error: 'Add at least one daily trip row (Date and Kilometer).' };
+    }
+    if (rawTrips.length > 100) {
+      return { ok: false, error: 'A single entry cannot exceed 100 daily trip rows.' };
+    }
+    for (let i = 0; i < rawTrips.length; i++) {
+      const item = rawTrips[i] as Record<string, unknown> | null;
+      const tripDate = typeof item?.date === 'string' ? item.date.trim() : '';
+      const tripKm = Number(item?.km);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tripDate)) {
+        return { ok: false, error: `Row #${i + 1}: Valid trip date is required.` };
+      }
+      if (!Number.isFinite(tripKm) || tripKm <= 0 || tripKm > 50_000) {
+        return { ok: false, error: `Row #${i + 1}: Kilometer must be greater than 0.` };
+      }
+      validatedTrips.push({ date: tripDate, km: Number(tripKm.toFixed(2)) });
+      totalKm += tripKm;
+    }
+    totalKm = Number(totalKm.toFixed(2));
   }
-  if (!Number.isFinite(endOdo) || endOdo < 0 || endOdo > 9_999_999) {
-    return { ok: false, error: 'End ODO Meter must be a valid non-negative number.' };
-  }
-  if (endOdo < startOdo) {
-    return { ok: false, error: 'End ODO Meter must be greater than or equal to Start ODO Meter.' };
-  }
+
   if (!Number.isFinite(literAmountMmk) || literAmountMmk <= 0 || literAmountMmk > 10_000_000) {
     return { ok: false, error: '1 Liter Amount (MMK) must be greater than 0.' };
   }
@@ -146,7 +195,6 @@ export function validateFuelEntryPayload(
     return { ok: false, error: 'Remark cannot exceed 500 characters.' };
   }
 
-  const totalKm = Number((endOdo - startOdo).toFixed(2));
   const totalLiters = hasExplicitLiters
     ? Number(explicitLiters.toFixed(3))
     : Number((totalAmountMmk / literAmountMmk).toFixed(3));
@@ -166,6 +214,9 @@ export function validateFuelEntryPayload(
       petrol_shop: petrolShop,
       location,
       remark,
+      entry_mode: entryMode,
+      trip_logs: validatedTrips,
+      trip_logs_json: JSON.stringify(validatedTrips),
     },
   };
 }
@@ -185,6 +236,7 @@ export function validatePasswordStrength(password: unknown): string | null {
 
 export interface ValidatedVehicleProfileInput {
   vehicle_no: string;
+  vehicle_category: VehicleCategory;
   vehicle_type: string;
   engine_power: string;
   standard_km_per_liter: number;
@@ -192,10 +244,21 @@ export interface ValidatedVehicleProfileInput {
   remark: string;
 }
 
+export function normalizeVehicleCategory(value: unknown): VehicleCategory {
+  if (value === 'Rental') return 'Rental';
+  if (value === 'Staff') return 'Staff';
+  return 'Office';
+}
+
 export function validateVehicleProfilePayload(
   body: Record<string, unknown>
 ): { ok: true; data: ValidatedVehicleProfileInput } | { ok: false; error: string } {
   const vehicleNo = typeof body.vehicle_no === 'string' ? body.vehicle_no.trim().toUpperCase() : '';
+  const rawCategory = body.vehicle_category === undefined || body.vehicle_category === '' ? 'Office' : body.vehicle_category;
+  if (rawCategory !== 'Office' && rawCategory !== 'Rental' && rawCategory !== 'Staff') {
+    return { ok: false, error: 'Vehicle Category must be Office, Rental, or Staff.' };
+  }
+  const vehicleCategory: VehicleCategory = rawCategory;
   const vehicleType = typeof body.vehicle_type === 'string' ? body.vehicle_type.trim() : '';
   const enginePower = typeof body.engine_power === 'string' ? body.engine_power.trim() : '';
   const fuelType = typeof body.fuel_type === 'string' ? body.fuel_type.trim() : '';
@@ -225,6 +288,7 @@ export function validateVehicleProfilePayload(
     ok: true,
     data: {
       vehicle_no: vehicleNo,
+      vehicle_category: vehicleCategory,
       vehicle_type: vehicleType,
       engine_power: enginePower,
       standard_km_per_liter: Number(standardKmPerLiter.toFixed(2)),

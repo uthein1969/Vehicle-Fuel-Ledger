@@ -18,7 +18,7 @@ import {
 } from 'recharts';
 import type { AuthUser, FuelEntry, VehicleDetailData } from '../types';
 import { apiFetch, downloadExcelReport } from '../lib/api';
-import { formatKm, formatLiters, formatMMK, formatRate } from '../lib/format';
+import { formatDateDMY, formatKm, formatLiters, formatMMK, formatRate } from '../lib/format';
 
 interface VehicleDetailViewProps {
   vehicleNo: string;
@@ -279,11 +279,22 @@ export function VehicleDetailView({
                       <td className="px-4 py-3 font-mono-num font-medium text-slate-900 whitespace-nowrap">
                         {entry.slip_no}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
-                        {formatKm(entry.start_odo)}
+                      <td
+                        className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap"
+                        title={
+                          entry.entry_mode === 'daily_trips' && entry.trip_logs.length > 0
+                            ? entry.trip_logs
+                                .map((t) => `${formatDateDMY(t.date)}: ${formatKm(t.km)} km`)
+                                .join('\n')
+                            : undefined
+                        }
+                      >
+                        {entry.entry_mode === 'daily_trips'
+                          ? `Daily (${entry.trip_logs.length})`
+                          : formatKm(entry.start_odo)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
-                        {formatKm(entry.end_odo)}
+                        {entry.entry_mode === 'daily_trips' ? '—' : formatKm(entry.end_odo)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono-num font-medium text-slate-900 whitespace-nowrap">
                         {formatKm(entry.total_km)}

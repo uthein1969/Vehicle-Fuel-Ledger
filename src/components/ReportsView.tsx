@@ -449,11 +449,13 @@ export function ReportsView({
                           <td className="border border-slate-300 px-2 py-1.5 font-mono-num whitespace-nowrap">
                             {e.slip_no}
                           </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
-                            {formatKm(e.start_odo)}
+                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
+                            {e.entry_mode === 'daily_trips'
+                              ? `Daily (${e.trip_logs.length})`
+                              : formatKm(e.start_odo)}
                           </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
-                            {formatKm(e.end_odo)}
+                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
+                            {e.entry_mode === 'daily_trips' ? '—' : formatKm(e.end_odo)}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num font-medium">
                             {formatKm(e.total_km)}

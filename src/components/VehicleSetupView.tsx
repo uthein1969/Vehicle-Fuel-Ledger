@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Car, Edit3, Save, Trash2, X } from 'lucide-react';
-import type { VehicleProfile } from '../types';
+import type { VehicleCategory, VehicleProfile } from '../types';
 import { apiFetch, ApiError } from '../lib/api';
 import { formatLiters, formatRate } from '../lib/format';
 
@@ -45,11 +45,13 @@ export function VehicleSetupView({
 }: VehicleSetupViewProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [vehicleNo, setVehicleNo] = useState('');
+  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>('Office');
   const [vehicleType, setVehicleType] = useState('');
   const [enginePower, setEnginePower] = useState('');
   const [standardKmPerLiter, setStandardKmPerLiter] = useState('');
   const [fuelType, setFuelType] = useState('');
   const [remark, setRemark] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'All' | VehicleCategory>('All');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,9 +63,15 @@ export function VehicleSetupView({
     return knownVehicleNos.filter((v) => !existing.has(v.toUpperCase()));
   }, [profiles, knownVehicleNos]);
 
+  const filteredProfiles = useMemo(() => {
+    if (categoryFilter === 'All') return profiles;
+    return profiles.filter((p) => p.vehicle_category === categoryFilter);
+  }, [profiles, categoryFilter]);
+
   const resetForm = () => {
     setEditingId(null);
     setVehicleNo('');
+    setVehicleCategory('Office');
     setVehicleType('');
     setEnginePower('');
     setStandardKmPerLiter('');
@@ -76,6 +84,7 @@ export function VehicleSetupView({
     setSuccessMsg(null);
     setEditingId(p.id);
     setVehicleNo(p.vehicle_no);
+    setVehicleCategory(p.vehicle_category ?? 'Office');
     setVehicleType(p.vehicle_type);
     setEnginePower(p.engine_power);
     setStandardKmPerLiter(String(p.standard_km_per_liter));
@@ -98,6 +107,7 @@ export function VehicleSetupView({
     try {
       const payload = {
         vehicle_no: vehicleNo.trim().toUpperCase(),
+        vehicle_category: vehicleCategory,
         vehicle_type: vehicleType.trim(),
         engine_power: enginePower.trim(),
         standard_km_per_liter: parsedStd,
@@ -211,6 +221,27 @@ export function VehicleSetupView({
                   <option key={v} value={v} />
                 ))}
               </datalist>
+            </div>
+
+            <div>
+              <label htmlFor="vs-category" className="block text-xs font-medium text-slate-700 mb-1">
+                Vehicle Category <span className="text-red-600">*</span>
+              </label>
+              <select
+                id="vs-category"
+                value={vehicleCategory}
+                onChange={(e) => setVehicleCategory(e.target.value as VehicleCategory)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              >
+                <option value="Office">Office</option>
+                <option value="Rental">Rental</option>
+                <option value="Staff">Staff</option>
+              </select>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {vehicleCategory === 'Office'
+                  ? 'Office Car: Uses Start & End ODO Meter on Fuel Data Entry.'
+                  : `${vehicleCategory} Car: Uses Daily Official Trip Log (Date + KM rows) on Fuel Data Entry.`}
+              </p>
             </div>
 
             <div>
@@ -328,14 +359,31 @@ export function VehicleSetupView({
 
         {/* Configured Vehicles Table */}
         <section className="lg:col-span-8 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-4">
+          <div className="border-b border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Configured Vehicles ({profiles.length})
+                Configured Vehicles ({filteredProfiles.length})
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Standard rates used by the Consumption Calculator on Fuel Data Entry.
+                Category and standard km/L rates used by Fuel Data Entry and Consumption Calculator.
               </p>
+            </div>
+
+            <div className="inline-flex items-center rounded-lg bg-slate-100 p-1">
+              {(['All', 'Office', 'Rental', 'Staff'] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    categoryFilter === cat
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -344,6 +392,7 @@ export function VehicleSetupView({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
                   <th className="px-5 py-3">Vehicle No</th>
+                  <th className="px-4 py-3">Category</th>
                   <th className="px-4 py-3">Vehicle Type</th>
                   <th className="px-4 py-3">Engine Power</th>
                   <th className="px-4 py-3 text-right">Standard Rate</th>
@@ -353,17 +402,22 @@ export function VehicleSetupView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {profiles.length === 0 ? (
+                {filteredProfiles.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-500">
-                      No vehicle consumption standards configured yet. Add your first vehicle on the left.
+                    <td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">
+                      {profiles.length === 0
+                        ? 'No vehicle consumption standards configured yet. Add your first vehicle on the left.'
+                        : `No ${categoryFilter} vehicles configured yet.`}
                     </td>
                   </tr>
                 ) : (
-                  profiles.map((p) => (
+                  filteredProfiles.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50/90">
                       <td className="px-5 py-3.5 font-semibold text-slate-900 whitespace-nowrap">
                         {p.vehicle_no}
+                      </td>
+                      <td className="px-4 py-3.5 font-medium text-slate-700 whitespace-nowrap">
+                        {p.vehicle_category}
                       </td>
                       <td className="px-4 py-3.5 text-slate-700 whitespace-nowrap">
                         {p.vehicle_type}
