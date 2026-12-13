@@ -16,7 +16,7 @@ export interface ExportFuelEntry {
   remark: string;
   has_slip: number;
   entry_mode?: 'odometer' | 'daily_trips';
-  trip_logs?: { date: string; km: number }[];
+  trip_logs?: { date: string; start_odo?: number | null; end_odo?: number | null; km: number }[];
   created_by_name: string;
 }
 
@@ -414,6 +414,7 @@ export async function generateFuelReportWorkbook(params: {
     const kmPerL = e.total_liters > 0 ? e.total_km / e.total_liters : 0;
 
     const isDaily = e.entry_mode === 'daily_trips';
+    const hasOdo = e.start_odo > 0 || e.end_odo > 0;
     const tripCount = e.trip_logs?.length ?? 0;
 
     detailRows.push({
@@ -422,10 +423,10 @@ export async function generateFuelReportWorkbook(params: {
         { type: 'str', value: formatDateDMY(e.fill_date), style: 4 },
         { type: 'str', value: e.vehicle_no, style: 4 },
         { type: 'str', value: e.slip_no, style: 4 },
-        isDaily
+        isDaily && !hasOdo
           ? { type: 'str', value: `Daily Log (${tripCount})`, style: 4 }
           : { type: 'num', value: Number(e.start_odo.toFixed(1)), style: 6 },
-        isDaily
+        isDaily && !hasOdo
           ? { type: 'str', value: '-', style: 4 }
           : { type: 'num', value: Number(e.end_odo.toFixed(1)), style: 6 },
         { type: 'num', value: Number(e.total_km.toFixed(1)), style: 6 },

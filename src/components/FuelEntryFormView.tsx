@@ -8,13 +8,22 @@ import { DateInputDMY } from './DateInputDMY';
 interface TripRowDraft {
   uid: string;
   date: string;
+  startOdo: string;
+  endOdo: string;
   km: string;
 }
 
-function createTripRow(date = todayIsoDate(), km = ''): TripRowDraft {
+function createTripRow(
+  date = todayIsoDate(),
+  km = '',
+  startOdo = '',
+  endOdo = ''
+): TripRowDraft {
   return {
     uid: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     date,
+    startOdo,
+    endOdo,
     km,
   };
 }
@@ -45,11 +54,29 @@ export function FuelEntryFormView({
   const [vehicleNo, setVehicleNo] = useState(editingEntry?.vehicle_no ?? '');
   const [slipNo, setSlipNo] = useState(editingEntry?.slip_no ?? '');
   const [fillDate, setFillDate] = useState(editingEntry?.fill_date ?? todayIsoDate());
-  const [startOdo, setStartOdo] = useState(editingEntry ? String(editingEntry.start_odo) : '');
-  const [endOdo, setEndOdo] = useState(editingEntry ? String(editingEntry.end_odo) : '');
+  const [startOdo, setStartOdo] = useState(
+    editingEntry && (editingEntry.entry_mode === 'odometer' || editingEntry.start_odo > 0)
+      ? String(editingEntry.start_odo)
+      : ''
+  );
+  const [endOdo, setEndOdo] = useState(
+    editingEntry && (editingEntry.entry_mode === 'odometer' || editingEntry.end_odo > 0)
+      ? String(editingEntry.end_odo)
+      : ''
+  );
+  const [rentalEntryMode, setRentalEntryMode] = useState<'daily_trips' | 'odometer'>(
+    editingEntry ? editingEntry.entry_mode : 'daily_trips'
+  );
   const [tripRows, setTripRows] = useState<TripRowDraft[]>(() => {
     if (editingEntry && editingEntry.entry_mode === 'daily_trips' && editingEntry.trip_logs.length > 0) {
-      return editingEntry.trip_logs.map((t) => createTripRow(t.date, String(t.km)));
+      return editingEntry.trip_logs.map((t) =>
+        createTripRow(
+          t.date,
+          String(t.km),
+          t.start_odo !== undefined && t.start_odo !== null ? String(t.start_odo) : '',
+          t.end_odo !== undefined && t.end_odo !== null ? String(t.end_odo) : ''
+        )
+      );
     }
     return [createTripRow(editingEntry?.fill_date ?? todayIsoDate(), '')];
   });
@@ -130,9 +157,10 @@ export function FuelEntryFormView({
   }, [normalizedVehicleNo, vehicleProfiles]);
 
   const activeCategory: VehicleCategory = matchedProfile?.vehicle_category ?? 'Office';
-  const isDailyTripMode = matchedProfile
+  const isRentalOrStaff = matchedProfile
     ? matchedProfile.vehicle_category === 'Rental' || matchedProfile.vehicle_category === 'Staff'
     : editingEntry?.entry_mode === 'daily_trips';
+  const isDailyTripMode = isRentalOrStaff && rentalEntryMode === 'daily_trips';
 
   const handleOpenQuickSetup = () => {
     setQsError(null);
@@ -269,8 +297,23 @@ export function FuelEntryFormView({
       : null;
 
   const handleApplyLastOdo = () => {
-    if (matchedVehicle) {
-      setStartOdo(String(matchedVehicle.last_end_odo));
+    if (!matchedVehicle) return;
+    const lastVal = String(matchedVehicle.last_end_odo);
+    if (isDailyTripMode) {
+      setTripRows((prev) =>
+        prev.map((row, index) => {
+          if (index !== 0) return row;
+          const next = { ...row, startOdo: lastVal };
+          if (next.endOdo.trim() !== '') {
+            const s = Number(lastVal);
+            const e = Number(next.endOdo);
+            next.km = Number.isFinite(s) && Number.isFinite(e) && e >= s ? String(Number((e - s).toFixed(2))) : '';
+          }
+          return next;
+        })
+      );
+    } else {
+      setStartOdo(lastVal);
     }
   };
 
@@ -279,8 +322,31 @@ export function FuelEntryFormView({
     setTripRows((prev) => [...prev, createTripRow(lastDate, '')]);
   };
 
-  const handleUpdateTripRow = (uid: string, field: 'date' | 'km', value: string) => {
-    setTripRows((prev) => prev.map((r) => (r.uid === uid ? { ...r, [field]: value } : r)));
+  const handleUpdateTripRow = (
+    uid: string,
+    field: 'date' | 'startOdo' | 'endOdo' | 'km',
+    value: string
+  ) => {
+    setTripRows((prev) =>
+      prev.map((r) => {
+        if (r.uid !== uid) return r;
+        const next = { ...r, [field]: value };
+        if (field === 'startOdo' || field === 'endOdo') {
+          const hasStart = next.startOdo.trim() !== '';
+          const hasEnd = next.endOdo.trim() !== '';
+          if (hasStart && hasEnd) {
+            const s = Number(next.startOdo);
+            const e = Number(next.endOdo);
+            if (Number.isFinite(s) && Number.isFinite(e) && e >= s) {
+              next.km = String(Number((e - s).toFixed(2)));
+            } else {
+              next.km = '';
+            }
+          }
+        }
+        return next;
+      })
+    );
   };
 
   const handleRemoveTripRow = (uid: string) => {
@@ -328,23 +394,55 @@ export function FuelEntryFormView({
       return;
     }
 
-    let cleanedTripLogs: { date: string; km: number }[] = [];
+    const cleanedTripLogs: { date: string; start_odo?: number; end_odo?: number; km: number }[] = [];
     if (isDailyTripMode) {
       for (let i = 0; i < tripRows.length; i++) {
         const row = tripRows[i];
-        const k = Number(row.km);
         if (!row.date) {
           setError(`Trip row #${i + 1}: Please select a date.`);
           return;
         }
-        if (!Number.isFinite(k) || k <= 0) {
-          setError(`Trip row #${i + 1}: Kilometer must be greater than 0.`);
+        const hasStart = row.startOdo.trim() !== '';
+        const hasEnd = row.endOdo.trim() !== '';
+        if (hasStart !== hasEnd) {
+          setError(
+            `Trip row #${i + 1}: Enter both Start ODO and End ODO, or leave both blank to enter KM directly.`
+          );
           return;
         }
-        cleanedTripLogs.push({ date: row.date, km: Number(k.toFixed(2)) });
+        if (hasStart && hasEnd) {
+          const s = Number(row.startOdo);
+          const e = Number(row.endOdo);
+          if (!Number.isFinite(s) || s < 0 || !Number.isFinite(e) || e < 0) {
+            setError(`Trip row #${i + 1}: Start ODO and End ODO must be valid non-negative numbers.`);
+            return;
+          }
+          if (e < s) {
+            setError(`Trip row #${i + 1}: End ODO must be greater than or equal to Start ODO.`);
+            return;
+          }
+          const diffKm = Number((e - s).toFixed(2));
+          if (diffKm <= 0) {
+            setError(`Trip row #${i + 1}: End ODO must be greater than Start ODO.`);
+            return;
+          }
+          cleanedTripLogs.push({
+            date: row.date,
+            start_odo: Number(s.toFixed(2)),
+            end_odo: Number(e.toFixed(2)),
+            km: diffKm,
+          });
+        } else {
+          const k = Number(row.km);
+          if (!Number.isFinite(k) || k <= 0) {
+            setError(`Trip row #${i + 1}: Enter Start & End ODO or a Kilometer value greater than 0.`);
+            return;
+          }
+          cleanedTripLogs.push({ date: row.date, km: Number(k.toFixed(2)) });
+        }
       }
       if (cleanedTripLogs.length === 0) {
-        setError('Add at least one Date & Kilometer row.');
+        setError('Add at least one trip row.');
         return;
       }
     } else if (totalKm === null || totalKm < 0) {
@@ -478,7 +576,7 @@ export function FuelEntryFormView({
                   {isDailyTripMode ? 'Daily Official Trip Log Mode' : 'Odometer Mode'}
                 </div>
               )}
-              {!isDailyTripMode && matchedVehicle && !isEditing && matchedVehicle.last_end_odo > 0 && (
+              {matchedVehicle && !isEditing && matchedVehicle.last_end_odo > 0 && (
                 <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
                   <span className="font-mono-num">
                     Last End ODO: {formatKm(matchedVehicle.last_end_odo)} km
@@ -488,7 +586,7 @@ export function FuelEntryFormView({
                     onClick={handleApplyLastOdo}
                     className="font-medium text-teal-700 hover:underline cursor-pointer"
                   >
-                    Use as Start ODO
+                    {isDailyTripMode ? 'Use on Row #1 Start ODO' : 'Use as Start ODO'}
                   </button>
                 </div>
               )}
@@ -526,77 +624,194 @@ export function FuelEntryFormView({
             <div className="hidden sm:block" aria-hidden="true" />
           </div>
 
+          {isRentalOrStaff && (
+            <div className="border-t border-slate-100 pt-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  4. Mileage Entry Method ({activeCategory} Car)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Record Start ODO &amp; End ODO per daily official trip, or enter a single Start / End ODO reading.
+                </p>
+              </div>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setRentalEntryMode('daily_trips')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    rentalEntryMode === 'daily_trips'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Daily Trip Log
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRentalEntryMode('odometer')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    rentalEntryMode === 'odometer'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Start / End ODO
+                </button>
+              </div>
+            </div>
+          )}
+
           {isDailyTripMode ? (
-            /* Rental & Staff Car: Daily Official Usage Log (Date + KM with + button) */
-            <div className="border-t border-slate-100 pt-5 space-y-4">
+            /* Rental & Staff Car: Daily Official Usage Log (Date + Start ODO + End ODO + KM) */
+            <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    4. Daily Official Usage Log ({activeCategory} Car)
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Record each date and official kilometer driven. Press + to add more rows.
-                  </p>
-                </div>
+                <p className="text-xs text-slate-500">
+                  Enter Start ODO &amp; End ODO to auto-calculate KM, or leave ODO blank to enter KM directly. Press + to add rows.
+                </p>
                 <button
                   type="button"
                   onClick={handleAddTripRow}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>Add Date & KM</span>
+                  <span>Add Trip Row</span>
                 </button>
               </div>
 
+              {/* Desktop Column Headers */}
+              <div className="hidden sm:grid sm:grid-cols-[28px_1.35fr_1fr_1fr_0.9fr_32px] gap-2 px-2.5 text-[11px] font-medium text-slate-500">
+                <span className="text-center">#</span>
+                <span>Date</span>
+                <span>Start ODO (km)</span>
+                <span>End ODO (km)</span>
+                <span>Total KM</span>
+                <span className="sr-only">Remove</span>
+              </div>
+
               <div className="space-y-2.5">
-                {tripRows.map((row, idx) => (
-                  <div
-                    key={row.uid}
-                    className="grid grid-cols-12 items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
-                  >
-                    <div className="col-span-2 sm:col-span-1 text-center text-xs font-mono-num font-medium text-slate-500">
-                      #{idx + 1}
-                    </div>
-                    <div className="col-span-10 sm:col-span-5">
-                      <DateInputDMY
-                        value={row.date}
-                        onChange={(next) => handleUpdateTripRow(row.uid, 'date', next)}
-                        ariaLabel={`Trip row ${idx + 1} date`}
-                        placeholder="DD/MM/YYYY"
-                      />
-                    </div>
-                    <div className="col-span-10 sm:col-span-5">
-                      <div className="relative flex items-center">
+                {tripRows.map((row, idx) => {
+                  const hasBothOdo = row.startOdo.trim() !== '' && row.endOdo.trim() !== '';
+                  const rowStartNum = Number(row.startOdo);
+                  const rowEndNum = Number(row.endOdo);
+                  const invalidOdoRange =
+                    hasBothOdo &&
+                    Number.isFinite(rowStartNum) &&
+                    Number.isFinite(rowEndNum) &&
+                    rowEndNum < rowStartNum;
+
+                  return (
+                    <div
+                      key={row.uid}
+                      className="grid grid-cols-2 sm:grid-cols-[28px_1.35fr_1fr_1fr_0.9fr_32px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+                    >
+                      <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-center">
+                        <span className="text-xs font-mono-num font-medium text-slate-500">
+                          #{idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={tripRows.length <= 1}
+                          onClick={() => handleRemoveTripRow(row.uid)}
+                          title="Remove row"
+                          aria-label={`Remove trip row ${idx + 1}`}
+                          className="sm:hidden rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="col-span-2 sm:col-span-1">
+                        <label className="sm:hidden block text-[11px] font-medium text-slate-500 mb-1">
+                          Date
+                        </label>
+                        <DateInputDMY
+                          value={row.date}
+                          onChange={(next) => handleUpdateTripRow(row.uid, 'date', next)}
+                          ariaLabel={`Trip row ${idx + 1} date`}
+                          placeholder="DD/MM/YYYY"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="sm:hidden block text-[11px] font-medium text-slate-500 mb-1">
+                          Start ODO
+                        </label>
                         <input
                           type="number"
                           step="0.1"
-                          min="0.1"
-                          required
-                          value={row.km}
-                          onChange={(e) => handleUpdateTripRow(row.uid, 'km', e.target.value)}
-                          placeholder="Kilometer (e.g. 45.5)"
-                          aria-label={`Trip row ${idx + 1} kilometers`}
-                          className="w-full rounded-lg border border-slate-200 bg-white pl-3 pr-10 py-2 text-sm font-mono-num text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
+                          min="0"
+                          value={row.startOdo}
+                          onChange={(e) => handleUpdateTripRow(row.uid, 'startOdo', e.target.value)}
+                          placeholder="Start ODO"
+                          aria-label={`Trip row ${idx + 1} start odometer`}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-mono-num text-slate-900 placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
                         />
-                        <span className="pointer-events-none absolute right-3 text-xs text-slate-400">
-                          km
-                        </span>
+                      </div>
+
+                      <div>
+                        <label className="sm:hidden block text-[11px] font-medium text-slate-500 mb-1">
+                          End ODO
+                        </label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          value={row.endOdo}
+                          onChange={(e) => handleUpdateTripRow(row.uid, 'endOdo', e.target.value)}
+                          placeholder="End ODO"
+                          aria-label={`Trip row ${idx + 1} end odometer`}
+                          className={`w-full rounded-lg border bg-white px-2.5 py-2 text-sm font-mono-num text-slate-900 placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:outline-none ${
+                            invalidOdoRange
+                              ? 'border-red-300 bg-red-50 text-red-700 focus:border-red-500'
+                              : 'border-slate-200 focus:border-teal-600'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="col-span-2 sm:col-span-1">
+                        <label className="sm:hidden block text-[11px] font-medium text-slate-500 mb-1">
+                          Total KM
+                        </label>
+                        <div className="relative flex items-center">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0.1"
+                            required={!hasBothOdo}
+                            readOnly={hasBothOdo}
+                            value={row.km}
+                            onChange={(e) => handleUpdateTripRow(row.uid, 'km', e.target.value)}
+                            placeholder={invalidOdoRange ? 'Invalid' : 'KM'}
+                            aria-label={`Trip row ${idx + 1} kilometers`}
+                            className={`w-full rounded-lg border pl-2.5 pr-8 py-2 text-sm font-mono-num placeholder:font-sans placeholder:text-xs placeholder:text-slate-400 focus:outline-none ${
+                              invalidOdoRange
+                                ? 'border-red-300 bg-red-50 text-red-700'
+                                : hasBothOdo
+                                ? 'border-slate-200 bg-slate-100 font-semibold text-slate-900'
+                                : 'border-slate-200 bg-white text-slate-900 focus:border-teal-600'
+                            }`}
+                          />
+                          <span className="pointer-events-none absolute right-2.5 text-[11px] text-slate-400">
+                            km
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="hidden sm:flex justify-end">
+                        <button
+                          type="button"
+                          disabled={tripRows.length <= 1}
+                          onClick={() => handleRemoveTripRow(row.uid)}
+                          title="Remove row"
+                          aria-label={`Remove trip row ${idx + 1}`}
+                          className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
                     </div>
-                    <div className="col-span-2 sm:col-span-1 flex justify-end">
-                      <button
-                        type="button"
-                        disabled={tripRows.length <= 1}
-                        onClick={() => handleRemoveTripRow(row.uid)}
-                        title="Remove row"
-                        aria-label={`Remove trip row ${idx + 1}`}
-                        className="rounded-md p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Daily Usage Total KM & Standard Liters Calculation Bar */}
@@ -639,8 +854,8 @@ export function FuelEntryFormView({
               </div>
             </div>
           ) : (
-            /* Office Car: Start ODO, End ODO, Auto Total Kilometer */
-            <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-3 gap-5">
+            /* Odometer Mode (Office Car, or Rental/Staff Car in Start/End ODO mode) */
+            <div className={`${isRentalOrStaff ? '' : 'border-t border-slate-100 pt-5 '}grid grid-cols-1 sm:grid-cols-3 gap-5`}>
               {/* 4. Start ODO Meter */}
               <div>
                 <label htmlFor="entry-start-odo" className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -981,8 +1196,19 @@ export function FuelEntryFormView({
 
             {/* Primary Expected Liters Result */}
             <div className="rounded-lg border border-teal-200 bg-teal-50/50 px-4 py-3">
-              <div className="text-xs text-teal-900">
-                Expected Fuel Liters (Standard)
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs text-teal-900">
+                  Expected Fuel Liters (Standard)
+                </div>
+                {expectedStandardLiters !== null && (
+                  <button
+                    type="button"
+                    onClick={handleApplyStandardLiters}
+                    className="rounded border border-teal-600 bg-white px-2 py-0.5 text-[11px] font-medium text-teal-800 hover:bg-teal-600 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Use Liters
+                  </button>
+                )}
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-2 flex-wrap">
                 <span className="text-xl font-bold font-mono-num text-teal-800 whitespace-nowrap">

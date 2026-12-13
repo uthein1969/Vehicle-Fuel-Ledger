@@ -110,10 +110,18 @@ function parseTripLogsJson(raw: unknown): DailyTripLog[] {
         typeof (item as Record<string, unknown>).date === 'string' &&
         Number.isFinite(Number((item as Record<string, unknown>).km))
       ) {
-        out.push({
-          date: String((item as Record<string, unknown>).date),
-          km: Number((item as Record<string, unknown>).km),
-        });
+        const rec = item as Record<string, unknown>;
+        const log: DailyTripLog = {
+          date: String(rec.date),
+          km: Number(rec.km),
+        };
+        if (rec.start_odo !== undefined && rec.start_odo !== null && Number.isFinite(Number(rec.start_odo))) {
+          log.start_odo = Number(rec.start_odo);
+        }
+        if (rec.end_odo !== undefined && rec.end_odo !== null && Number.isFinite(Number(rec.end_odo))) {
+          log.end_odo = Number(rec.end_odo);
+        }
+        out.push(log);
       }
     }
     return out;

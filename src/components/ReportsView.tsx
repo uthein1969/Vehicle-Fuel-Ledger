@@ -450,12 +450,14 @@ export function ReportsView({
                             {e.slip_no}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
-                            {e.entry_mode === 'daily_trips'
+                            {e.entry_mode === 'daily_trips' && e.start_odo === 0 && e.end_odo === 0
                               ? `Daily (${e.trip_logs.length})`
                               : formatKm(e.start_odo)}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
-                            {e.entry_mode === 'daily_trips' ? '—' : formatKm(e.end_odo)}
+                            {e.entry_mode === 'daily_trips' && e.start_odo === 0 && e.end_odo === 0
+                              ? '—'
+                              : formatKm(e.end_odo)}
                           </td>
                           <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num font-medium">
                             {formatKm(e.total_km)}

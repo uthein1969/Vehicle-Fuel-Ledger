@@ -19,6 +19,8 @@ export type EntryMode = 'odometer' | 'daily_trips';
 
 export interface DailyTripLog {
   date: string;
+  start_odo?: number | null;
+  end_odo?: number | null;
   km: number;
 }
 

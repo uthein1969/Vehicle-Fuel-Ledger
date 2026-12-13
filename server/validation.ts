@@ -9,6 +9,8 @@ export type EntryMode = 'odometer' | 'daily_trips';
 
 export interface DailyTripLog {
   date: string;
+  start_odo?: number | null;
+  end_odo?: number | null;
   km: number;
 }
 
@@ -160,20 +162,67 @@ export function validateFuelEntryPayload(
     if (rawTrips.length > 100) {
       return { ok: false, error: 'A single entry cannot exceed 100 daily trip rows.' };
     }
+    let minStartOdo: number | null = null;
+    let maxEndOdo: number | null = null;
+
     for (let i = 0; i < rawTrips.length; i++) {
       const item = rawTrips[i] as Record<string, unknown> | null;
       const tripDate = typeof item?.date === 'string' ? item.date.trim() : '';
-      const tripKm = Number(item?.km);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(tripDate)) {
         return { ok: false, error: `Row #${i + 1}: Valid trip date is required.` };
       }
-      if (!Number.isFinite(tripKm) || tripKm <= 0 || tripKm > 50_000) {
-        return { ok: false, error: `Row #${i + 1}: Kilometer must be greater than 0.` };
+
+      const hasStart = item?.start_odo !== undefined && item?.start_odo !== null && item?.start_odo !== '';
+      const hasEnd = item?.end_odo !== undefined && item?.end_odo !== null && item?.end_odo !== '';
+
+      if (hasStart !== hasEnd) {
+        return {
+          ok: false,
+          error: `Row #${i + 1}: Enter both Start ODO and End ODO, or leave both blank to enter KM directly.`,
+        };
       }
-      validatedTrips.push({ date: tripDate, km: Number(tripKm.toFixed(2)) });
-      totalKm += tripKm;
+
+      if (hasStart && hasEnd) {
+        const rowStart = Number(item?.start_odo);
+        const rowEnd = Number(item?.end_odo);
+        if (!Number.isFinite(rowStart) || rowStart < 0 || rowStart > 9_999_999) {
+          return { ok: false, error: `Row #${i + 1}: Start ODO must be a valid non-negative number.` };
+        }
+        if (!Number.isFinite(rowEnd) || rowEnd < 0 || rowEnd > 9_999_999) {
+          return { ok: false, error: `Row #${i + 1}: End ODO must be a valid non-negative number.` };
+        }
+        if (rowEnd < rowStart) {
+          return { ok: false, error: `Row #${i + 1}: End ODO must be greater than or equal to Start ODO.` };
+        }
+        const diffKm = Number((rowEnd - rowStart).toFixed(2));
+        if (diffKm <= 0 || diffKm > 50_000) {
+          return { ok: false, error: `Row #${i + 1}: Distance (End ODO - Start ODO) must be greater than 0.` };
+        }
+        const cleanStart = Number(rowStart.toFixed(2));
+        const cleanEnd = Number(rowEnd.toFixed(2));
+        validatedTrips.push({
+          date: tripDate,
+          start_odo: cleanStart,
+          end_odo: cleanEnd,
+          km: diffKm,
+        });
+        totalKm += diffKm;
+        minStartOdo = minStartOdo === null ? cleanStart : Math.min(minStartOdo, cleanStart);
+        maxEndOdo = maxEndOdo === null ? cleanEnd : Math.max(maxEndOdo, cleanEnd);
+      } else {
+        const tripKm = Number(item?.km);
+        if (!Number.isFinite(tripKm) || tripKm <= 0 || tripKm > 50_000) {
+          return { ok: false, error: `Row #${i + 1}: Kilometer must be greater than 0.` };
+        }
+        validatedTrips.push({ date: tripDate, km: Number(tripKm.toFixed(2)) });
+        totalKm += tripKm;
+      }
     }
     totalKm = Number(totalKm.toFixed(2));
+    if (minStartOdo !== null && maxEndOdo !== null) {
+      startOdo = minStartOdo;
+      endOdo = maxEndOdo;
+    }
   }
 
   if (!Number.isFinite(literAmountMmk) || literAmountMmk <= 0 || literAmountMmk > 10_000_000) {

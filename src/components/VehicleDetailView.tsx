@@ -284,17 +284,26 @@ export function VehicleDetailView({
                         title={
                           entry.entry_mode === 'daily_trips' && entry.trip_logs.length > 0
                             ? entry.trip_logs
-                                .map((t) => `${formatDateDMY(t.date)}: ${formatKm(t.km)} km`)
+                                .map((t) =>
+                                  t.start_odo !== undefined &&
+                                  t.start_odo !== null &&
+                                  t.end_odo !== undefined &&
+                                  t.end_odo !== null
+                                    ? `${formatDateDMY(t.date)}: ${formatKm(t.start_odo)} → ${formatKm(t.end_odo)} (${formatKm(t.km)} km)`
+                                    : `${formatDateDMY(t.date)}: ${formatKm(t.km)} km`
+                                )
                                 .join('\n')
                             : undefined
                         }
                       >
-                        {entry.entry_mode === 'daily_trips'
+                        {entry.entry_mode === 'daily_trips' && entry.start_odo === 0 && entry.end_odo === 0
                           ? `Daily (${entry.trip_logs.length})`
                           : formatKm(entry.start_odo)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
-                        {entry.entry_mode === 'daily_trips' ? '—' : formatKm(entry.end_odo)}
+                        {entry.entry_mode === 'daily_trips' && entry.start_odo === 0 && entry.end_odo === 0
+                          ? '—'
+                          : formatKm(entry.end_odo)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono-num font-medium text-slate-900 whitespace-nowrap">
                         {formatKm(entry.total_km)}
