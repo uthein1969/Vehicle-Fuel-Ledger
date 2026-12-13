@@ -25,6 +25,7 @@ export function ReportsView({
   onChangeFilters,
 }: ReportsViewProps) {
   const [reportOption, setReportOption] = useState<ReportOption>('all');
+  const [showDailyTripLogs, setShowDailyTripLogs] = useState(true);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -178,9 +179,22 @@ export function ReportsView({
             </div>
           </div>
 
-          <span className="text-xs text-slate-500">
-            Active output: <strong className="text-slate-800">{reportOptionLabel}</strong>
-          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            {showDetails && (
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showDailyTripLogs}
+                  onChange={(e) => setShowDailyTripLogs(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                />
+                <span>Show Daily Trip Logs</span>
+              </label>
+            )}
+            <span className="text-xs text-slate-500">
+              Active output: <strong className="text-slate-800">{reportOptionLabel}</strong>
+            </span>
+          </div>
         </div>
 
         {exportError && (
@@ -435,49 +449,104 @@ export function ReportsView({
                   <>
                     {entries.map((e, idx) => {
                       const kmPerL = e.total_liters > 0 ? e.total_km / e.total_liters : 0;
+                      const hasDailyTrips = e.entry_mode === 'daily_trips' && e.trip_logs.length > 0;
                       return (
-                        <tr key={e.id}>
-                          <td className="border border-slate-300 px-2 py-1.5 text-center font-mono-num">
-                            {idx + 1}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 font-mono-num whitespace-nowrap">
-                            {formatDateDMY(e.fill_date)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 font-semibold whitespace-nowrap">
-                            {e.vehicle_no}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 font-mono-num whitespace-nowrap">
-                            {e.slip_no}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
-                            {e.entry_mode === 'daily_trips' && e.start_odo === 0 && e.end_odo === 0
-                              ? `Daily (${e.trip_logs.length})`
-                              : formatKm(e.start_odo)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
-                            {e.entry_mode === 'daily_trips' && e.start_odo === 0 && e.end_odo === 0
-                              ? '—'
-                              : formatKm(e.end_odo)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num font-medium">
-                            {formatKm(e.total_km)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
-                            {formatMMK(e.liter_amount_mmk)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
-                            {formatLiters(e.total_liters)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num font-semibold">
-                            {formatMMK(e.total_amount_mmk)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
-                            {formatRate(kmPerL)}
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1.5">{e.petrol_shop}</td>
-                          <td className="border border-slate-300 px-2 py-1.5">{e.location}</td>
-                          <td className="border border-slate-300 px-2 py-1.5">{e.remark || '-'}</td>
-                        </tr>
+                        <React.Fragment key={e.id}>
+                          <tr>
+                            <td className="border border-slate-300 px-2 py-1.5 text-center font-mono-num">
+                              {idx + 1}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 font-mono-num whitespace-nowrap">
+                              {formatDateDMY(e.fill_date)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 font-semibold whitespace-nowrap">
+                              {e.vehicle_no}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 font-mono-num whitespace-nowrap">
+                              {e.slip_no}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
+                              {hasDailyTrips && e.start_odo === 0 && e.end_odo === 0
+                                ? `Daily (${e.trip_logs.length})`
+                                : formatKm(e.start_odo)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num whitespace-nowrap">
+                              {hasDailyTrips && e.start_odo === 0 && e.end_odo === 0
+                                ? '—'
+                                : formatKm(e.end_odo)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num font-medium">
+                              {formatKm(e.total_km)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
+                              {formatMMK(e.liter_amount_mmk)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
+                              {formatLiters(e.total_liters)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num font-semibold">
+                              {formatMMK(e.total_amount_mmk)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5 text-right font-mono-num">
+                              {formatRate(kmPerL)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1.5">{e.petrol_shop}</td>
+                            <td className="border border-slate-300 px-2 py-1.5">{e.location}</td>
+                            <td className="border border-slate-300 px-2 py-1.5">{e.remark || '-'}</td>
+                          </tr>
+                          {showDailyTripLogs && hasDailyTrips && (
+                            <tr className="bg-slate-50/70">
+                              <td colSpan={14} className="border border-slate-300 px-3 py-2">
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-700">
+                                    <span>
+                                      Daily Official Trip Log — {e.vehicle_no} (Slip: {e.slip_no})
+                                    </span>
+                                    <span className="font-mono-num text-slate-800">
+                                      {e.trip_logs.length} trips · Total {formatKm(e.total_km)} km
+                                    </span>
+                                  </div>
+                                  <table className="w-full max-w-2xl border-collapse text-[10px] bg-white border border-slate-200">
+                                    <thead>
+                                      <tr className="bg-slate-100/80 text-slate-600 font-semibold">
+                                        <th className="border border-slate-200 px-2 py-1 text-center w-10">#</th>
+                                        <th className="border border-slate-200 px-2 py-1">Trip Date</th>
+                                        <th className="border border-slate-200 px-2 py-1 text-right">Start ODO (km)</th>
+                                        <th className="border border-slate-200 px-2 py-1 text-right">End ODO (km)</th>
+                                        <th className="border border-slate-200 px-2 py-1 text-right">Distance (km)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {e.trip_logs.map((trip, tIdx) => (
+                                        <tr key={`${e.id}-rpt-trip-${tIdx}`}>
+                                          <td className="border border-slate-200 px-2 py-1 text-center font-mono-num text-slate-500">
+                                            {tIdx + 1}
+                                          </td>
+                                          <td className="border border-slate-200 px-2 py-1 font-mono-num whitespace-nowrap">
+                                            {formatDateDMY(trip.date)}
+                                          </td>
+                                          <td className="border border-slate-200 px-2 py-1 text-right font-mono-num">
+                                            {trip.start_odo !== undefined && trip.start_odo !== null
+                                              ? formatKm(trip.start_odo)
+                                              : '—'}
+                                          </td>
+                                          <td className="border border-slate-200 px-2 py-1 text-right font-mono-num">
+                                            {trip.end_odo !== undefined && trip.end_odo !== null
+                                              ? formatKm(trip.end_odo)
+                                              : '—'}
+                                          </td>
+                                          <td className="border border-slate-200 px-2 py-1 text-right font-mono-num font-semibold">
+                                            {formatKm(trip.km)}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                     <tr className="bg-slate-100 font-bold">

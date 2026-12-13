@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   Database,
   Edit3,
   FileSpreadsheet,
@@ -59,6 +61,11 @@ export function DashboardView({
   const [chartTab, setChartTab] = useState<'vehicles' | 'monthly'>('vehicles');
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [expandedTripIds, setExpandedTripIds] = useState<Record<number, boolean>>({});
+
+  const toggleTripExpand = (entryId: number) => {
+    setExpandedTripIds((prev) => ({ ...prev, [entryId]: !prev[entryId] }));
+  };
 
   const canManageEntries = user.role === 'admin' || user.role === 'super_user';
   const hasFilters = Boolean(
@@ -481,19 +488,50 @@ export function DashboardView({
                   Dashboard Transactions
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Showing {entries.length} fuel entries. Preview attached receipt slips directly from any row.
+                  Showing {entries.length} fuel entries. Click Daily Trips on any row to view date-by-date mileage, or preview receipt slips.
                 </p>
               </div>
-              {canManageEntries && (
-                <button
-                  type="button"
-                  onClick={onAddNew}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>New Fuel Entry</span>
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {entries.some((e) => e.entry_mode === 'daily_trips' && e.trip_logs.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dailyIds = entries
+                        .filter((e) => e.entry_mode === 'daily_trips' && e.trip_logs.length > 0)
+                        .map((e) => e.id);
+                      const allOpen = dailyIds.every((id) => Boolean(expandedTripIds[id]));
+                      const next: Record<number, boolean> = { ...expandedTripIds };
+                      for (const id of dailyIds) next[id] = !allOpen;
+                      setExpandedTripIds(next);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {entries
+                      .filter((e) => e.entry_mode === 'daily_trips' && e.trip_logs.length > 0)
+                      .every((e) => Boolean(expandedTripIds[e.id])) ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" />
+                        <span>Hide All Daily Trips</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        <span>Show All Daily Trips</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                {canManageEntries && (
+                  <button
+                    type="button"
+                    onClick={onAddNew}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>New Fuel Entry</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -521,138 +559,188 @@ export function DashboardView({
                       </td>
                     </tr>
                   ) : (
-                    entries.map((entry) => (
-                      <tr key={entry.id} className="hover:bg-slate-50/90 transition-colors">
-                        <td className="px-4 py-3 font-mono-num text-slate-700 whitespace-nowrap">
-                          {entry.fill_date}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => onSelectVehicle(entry.vehicle_no)}
-                            className="font-semibold text-teal-700 hover:underline cursor-pointer"
-                          >
-                            {entry.vehicle_no}
-                          </button>
-                        </td>
-                        <td className="px-4 py-3 font-mono-num text-slate-700 whitespace-nowrap">
-                          {entry.slip_no}
-                        </td>
-                        <td
-                          className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap"
-                          title={
-                            entry.entry_mode === 'daily_trips' && entry.trip_logs.length > 0
-                              ? entry.trip_logs
-                                  .map((t) =>
-                                    t.start_odo !== undefined &&
-                                    t.start_odo !== null &&
-                                    t.end_odo !== undefined &&
-                                    t.end_odo !== null
-                                      ? `${formatDateDMY(t.date)}: ${formatKm(t.start_odo)} → ${formatKm(t.end_odo)} (${formatKm(t.km)} km)`
-                                      : `${formatDateDMY(t.date)}: ${formatKm(t.km)} km`
-                                  )
-                                  .join('\n')
-                              : undefined
-                          }
-                        >
-                          {entry.entry_mode === 'daily_trips' ? (
-                            entry.start_odo > 0 || entry.end_odo > 0 ? (
-                              <div>
-                                <div>
-                                  {formatKm(entry.start_odo)} → {formatKm(entry.end_odo)}
+                    entries.map((entry) => {
+                      const hasDailyTrips = entry.entry_mode === 'daily_trips' && entry.trip_logs.length > 0;
+                      const isExpanded = hasDailyTrips && Boolean(expandedTripIds[entry.id]);
+
+                      return (
+                        <React.Fragment key={entry.id}>
+                          <tr className="hover:bg-slate-50/90 transition-colors">
+                            <td className="px-4 py-3 font-mono-num text-slate-700 whitespace-nowrap">
+                              {formatDateDMY(entry.fill_date)}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => onSelectVehicle(entry.vehicle_no)}
+                                className="font-semibold text-teal-700 hover:underline cursor-pointer"
+                              >
+                                {entry.vehicle_no}
+                              </button>
+                            </td>
+                            <td className="px-4 py-3 font-mono-num text-slate-700 whitespace-nowrap">
+                              {entry.slip_no}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
+                              {hasDailyTrips ? (
+                                <div className="inline-flex flex-col items-end gap-0.5">
+                                  {(entry.start_odo > 0 || entry.end_odo > 0) && (
+                                    <div>
+                                      {formatKm(entry.start_odo)} → {formatKm(entry.end_odo)}
+                                    </div>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleTripExpand(entry.id)}
+                                    className="inline-flex items-center gap-1 rounded border border-teal-200 bg-teal-50/70 px-2 py-0.5 font-sans text-[11px] font-medium text-teal-800 hover:bg-teal-100 cursor-pointer"
+                                  >
+                                    <span>Daily Trips ({entry.trip_logs.length})</span>
+                                    {isExpanded ? (
+                                      <ChevronUp className="h-3 w-3" />
+                                    ) : (
+                                      <ChevronDown className="h-3 w-3" />
+                                    )}
+                                  </button>
                                 </div>
-                                <div className="text-[10px] font-sans text-slate-400">
-                                  Daily Log ({entry.trip_logs.length})
+                              ) : (
+                                `${formatKm(entry.start_odo)} → ${formatKm(entry.end_odo)}`
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono-num font-medium text-slate-900 whitespace-nowrap">
+                              {formatKm(entry.total_km)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono-num text-slate-900 whitespace-nowrap">
+                              {formatLiters(entry.total_liters)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
+                              {formatMMK(entry.liter_amount_mmk)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                              {formatMMK(entry.total_amount_mmk)}
+                            </td>
+                            <td className="px-4 py-3 max-w-[220px]">
+                              <div className="font-medium text-slate-800 truncate">{entry.petrol_shop}</div>
+                              <div className="text-slate-500 truncate">{entry.location}</div>
+                              {entry.remark && (
+                                <div className="text-slate-400 truncate" title={entry.remark}>
+                                  {entry.remark}
                                 </div>
-                              </div>
-                            ) : (
-                              `Daily Log (${entry.trip_logs.length})`
-                            )
-                          ) : (
-                            `${formatKm(entry.start_odo)} → ${formatKm(entry.end_odo)}`
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono-num font-medium text-slate-900 whitespace-nowrap">
-                          {formatKm(entry.total_km)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono-num text-slate-900 whitespace-nowrap">
-                          {formatLiters(entry.total_liters)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono-num text-slate-600 whitespace-nowrap">
-                          {formatMMK(entry.liter_amount_mmk)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
-                          {formatMMK(entry.total_amount_mmk)}
-                        </td>
-                        <td className="px-4 py-3 max-w-[220px]">
-                          <div className="font-medium text-slate-800 truncate">{entry.petrol_shop}</div>
-                          <div className="text-slate-500 truncate">{entry.location}</div>
-                          {entry.remark && (
-                            <div className="text-slate-400 truncate" title={entry.remark}>
-                              {entry.remark}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-center whitespace-nowrap">
-                          {entry.has_slip ? (
-                            <button
-                              type="button"
-                              onClick={() => onPreviewSlip(entry)}
-                              className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50/60 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 cursor-pointer"
-                            >
-                              <ImageIcon className="h-3.5 w-3.5" />
-                              <span>Preview</span>
-                            </button>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
-                        {canManageEntries && (
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            {confirmDeleteId === entry.id ? (
-                              <div className="inline-flex items-center gap-1.5">
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-center whitespace-nowrap">
+                              {entry.has_slip ? (
                                 <button
                                   type="button"
-                                  disabled={deletingId === entry.id}
-                                  onClick={() => handleConfirmDelete(entry)}
-                                  className="rounded-md bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 cursor-pointer"
+                                  onClick={() => onPreviewSlip(entry)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50/60 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 cursor-pointer"
                                 >
-                                  {deletingId === entry.id ? '...' : 'Confirm'}
+                                  <ImageIcon className="h-3.5 w-3.5" />
+                                  <span>Preview</span>
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 cursor-pointer"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => onEditEntry(entry)}
-                                  aria-label={`Edit entry ${entry.slip_no}`}
-                                  title="Edit entry"
-                                  className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-                                >
-                                  <Edit3 className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(entry.id)}
-                                  aria-label={`Delete entry ${entry.slip_no}`}
-                                  title="Delete entry"
-                                  className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            {canManageEntries && (
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                {confirmDeleteId === entry.id ? (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={deletingId === entry.id}
+                                      onClick={() => handleConfirmDelete(entry)}
+                                      className="rounded-md bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 cursor-pointer"
+                                    >
+                                      {deletingId === entry.id ? '...' : 'Confirm'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(null)}
+                                      className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => onEditEntry(entry)}
+                                      aria-label={`Edit entry ${entry.slip_no}`}
+                                      title="Edit entry"
+                                      className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(entry.id)}
+                                      aria-label={`Delete entry ${entry.slip_no}`}
+                                      title="Delete entry"
+                                      className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
                             )}
-                          </td>
-                        )}
-                      </tr>
-                    ))
+                          </tr>
+                          {isExpanded && (
+                            <tr className="bg-slate-50/80">
+                              <td colSpan={canManageEntries ? 11 : 10} className="px-5 py-3">
+                                <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-2">
+                                    <span className="text-xs font-semibold text-slate-800">
+                                      Daily Official Trip Log — {entry.vehicle_no} (Slip: {entry.slip_no})
+                                    </span>
+                                    <span className="text-xs font-mono-num text-teal-800 font-semibold">
+                                      Total: {formatKm(entry.total_km)} km ({entry.trip_logs.length} trips)
+                                    </span>
+                                  </div>
+                                  <table className="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                      <tr className="border-b border-slate-100 text-[11px] font-medium text-slate-500">
+                                        <th className="px-3.5 py-1.5 w-12 text-center">#</th>
+                                        <th className="px-3.5 py-1.5">Trip Date</th>
+                                        <th className="px-3.5 py-1.5 text-right">Start ODO (km)</th>
+                                        <th className="px-3.5 py-1.5 text-right">End ODO (km)</th>
+                                        <th className="px-3.5 py-1.5 text-right">Distance (km)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {entry.trip_logs.map((trip, tIdx) => (
+                                        <tr key={`${entry.id}-trip-${tIdx}`}>
+                                          <td className="px-3.5 py-1.5 text-center font-mono-num text-slate-500">
+                                            {tIdx + 1}
+                                          </td>
+                                          <td className="px-3.5 py-1.5 font-mono-num text-slate-800">
+                                            {formatDateDMY(trip.date)}
+                                          </td>
+                                          <td className="px-3.5 py-1.5 text-right font-mono-num text-slate-600">
+                                            {trip.start_odo !== undefined && trip.start_odo !== null
+                                              ? formatKm(trip.start_odo)
+                                              : '—'}
+                                          </td>
+                                          <td className="px-3.5 py-1.5 text-right font-mono-num text-slate-600">
+                                            {trip.end_odo !== undefined && trip.end_odo !== null
+                                              ? formatKm(trip.end_odo)
+                                              : '—'}
+                                          </td>
+                                          <td className="px-3.5 py-1.5 text-right font-mono-num font-semibold text-slate-900">
+                                            {formatKm(trip.km)} km
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

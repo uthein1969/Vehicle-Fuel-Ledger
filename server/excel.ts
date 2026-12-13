@@ -439,6 +439,38 @@ export async function generateFuelReportWorkbook(params: {
         { type: 'str', value: e.remark || '', style: 4 },
       ],
     });
+
+    if (isDaily && e.trip_logs && e.trip_logs.length > 0) {
+      e.trip_logs.forEach((trip, tIdx) => {
+        const hasRowOdo =
+          trip.start_odo !== undefined &&
+          trip.start_odo !== null &&
+          trip.end_odo !== undefined &&
+          trip.end_odo !== null;
+        detailRows.push({
+          cells: [
+            { type: 'str', value: '', style: 4 },
+            { type: 'str', value: `  ${formatDateDMY(trip.date)}`, style: 4 },
+            { type: 'str', value: `Daily Trip #${tIdx + 1}`, style: 4 },
+            { type: 'str', value: '', style: 4 },
+            hasRowOdo
+              ? { type: 'num', value: Number(Number(trip.start_odo).toFixed(1)), style: 6 }
+              : { type: 'str', value: '-', style: 4 },
+            hasRowOdo
+              ? { type: 'num', value: Number(Number(trip.end_odo).toFixed(1)), style: 6 }
+              : { type: 'str', value: '-', style: 4 },
+            { type: 'num', value: Number(trip.km.toFixed(1)), style: 6 },
+            { type: 'str', value: '', style: 4 },
+            { type: 'str', value: '', style: 4 },
+            { type: 'str', value: '', style: 4 },
+            { type: 'str', value: '', style: 4 },
+            { type: 'str', value: '', style: 4 },
+            { type: 'str', value: '', style: 4 },
+            { type: 'str', value: '', style: 4 },
+          ],
+        });
+      });
+    }
   });
 
   detailRows.push({
